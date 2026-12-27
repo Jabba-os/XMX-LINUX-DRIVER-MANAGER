@@ -65,19 +65,14 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
 
 
 ## Current benchmarks:
-Test Build:
-Ryzen 7 5800x 
-Intel Arc b570
-1080p
-16gb ram
-Cachyos 7.4 (current, always tested on up to date)
 
-Benchmarks:
-Everwind:
--with driver (xess quality)~80fps ultra
--with driver (xess quality+xefg 2x)~140-160fps
--with driver (xess quality+xefg 3x)~180fps
--with driver (xess quality+xefg 4x)~200-210fps
+- **Test Build:** Ryzen 7 5800X, Intel Arc B570, 1080p, 16 GB RAM, CachyOS (always tested on up-to-date packages)
+
+**Everwind (Ultra):**
+- XeSS Quality: ~80 FPS
+- XeSS Quality + XeFG 2x: ~140–160 FPS
+- XeSS Quality + XeFG 3x: ~180 FPS
+- XeSS Quality + XeFG 4x: ~200–210 FPS
 
 
 
