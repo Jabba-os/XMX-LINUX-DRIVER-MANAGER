@@ -1,0 +1,56 @@
+# XMX Linux Driver Manager (`v0.1.0-alpha`)
+
+![Version](https://shields.io)
+![Platform](https://shields.io)
+![GPU](https://shields.io)
+![License](https://shields.io)
+
+An open-source **Liquid Glass** PyQt6 graphical manager (GUI wrapper) for **Intel Arc (Alchemist & Battlemage)** GPUs on Linux.
+
+> **ℹ️ Third-Party Tools Notice:** **XMX Linux Driver Manager** does **not** include its own GPU driver or upscaling binaries. Instead, it acts as a unified GUI frontend that downloads, configures, and orchestrates open-source drivers, Vulkan layers, and overlays created by third-party developers (listed below).
+
+> **⚠️ Alpha Notice (`v0.1.0-alpha`):** Early public alpha release tested on CachyOS (KDE Plasma 6 / Wayland) with Intel Arc Battlemage GPUs.
+
+---
+
+## 🔗 Built On & Third-Party Projects
+
+This project relies on and integrates the following open-source projects created by their respective authors:
+
+| Project | Repository | Role in XMX Linux Driver Manager |
+|---|---|---|
+| **xess-xmx-linux** | https://https://https://github.com | Core Intel XeSS XMX Vulkan layer, ANV CM kernel injection, XeSS 3.0 MFG (`2x`–`5x`), and XeSS SDK runtime bridge |
+| **OptiScaler** | https://https://https://github.com | Per-game DLL proxy (`dxgi.dll` / `winmm.dll` / `version.dll`) enabling XeSS XMX upscaling & frame generation in DLSS/FSR games |
+| **lsfg-vk** | https://https://https://github.com | Lossless Scaling Vulkan frame generation layer (`ENABLE_LSFG`, frame multiplier & performance mode) |
+| **MangoHud** | https://https://https://github.com | In-game Vulkan/OpenGL performance overlay, FPS/frametime metrics, and active XMX verification watermark |
+| **Mako** | https://https://https://github.com | Lightweight Wayland notification daemon used for desktop OSD launch toasts (`notify-send`) |
+| **Proton / Valve** | https://https://https://github.com | Steam Windows-to-Linux compatibility layer & `localconfig.vdf` launch options integration |
+
+---
+
+## ✨ Features
+
+- **One-Click `xess-xmx-linux` Manager:** Fetches the latest release from GitHub, installs, updates, or cleanly uninstalls the third-party XMX Vulkan layer.
+- **Intel XeSS 3.0 MFG & XeFG Control:** Configure `XESS=auto`, `XESS_FG` (`2x`–`5x` multipliers), `XESS_ASYNC=1`, `FSR=xess` routing, and `OFLOW_FG=1` globally or per Steam game.
+- **Per-Game OptiScaler Injector:** One-click injection and removal of `dxgi.dll`, `winmm.dll`, or `version.dll` directly into Steam game folders.
+- **LSFG-VK & Mako OSD Integration:** Frame multiplier sliders (`2x`–`4x`), performance mode, HDR support, and desktop OSD notifications.
+- **Steam Launch Options Generator:** Copies ready-to-paste `%command%` launch strings to the clipboard and persists profiles in `localconfig.vdf`.
+- **Live Intel Arc Telemetry:** Real-time GPU clock (`MHz`), power draw (`W`), and temperature (`°C`) with zero-CPU idle pause when minimized.
+- **Bilingual UI (`EN` / `PL`):** Instant language toggle from the top bar.
+
+---
+
+## 🚀 Quick Installation (Arch Linux / CachyOS)
+
+```bash
+git clone https://https://https://github.com
+cd XMX-LINUX-DRIVER-MANAGER
+chmod +x install.sh
+./install.sh
+```
+
+Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manager.py`.
+
+## 📄 License
+
+Distributed under the **MIT License** (see [`LICENSE`](LICENSE)). Third-party tools configured by this application remain under their respective open-source licenses.
