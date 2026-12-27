@@ -51,6 +51,13 @@ chmod +x install.sh
 
 Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manager.py`.
 
+
+## 🛠️ Tech Stack & Development
+
+- **Language & GUI:** Python 3, PyQt6 (custom Liquid Glass QSS theme), Pillow
+- **System Integration:** Linux `sysfs` / `hwmon` GPU telemetry, Steam VDF/ACF parsers, Wayland/X11 desktop integration
+- **AI-Assisted Development:** Architected and developed with assistance from **Google Gemini**.
+
 ## 📄 License
 
 Distributed under the **MIT License** (see [`LICENSE`](LICENSE)). Third-party tools configured by this application remain under their respective open-source licenses.
