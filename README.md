@@ -1,4 +1,4 @@
-# XMX Linux Driver Manager (`v0.1.0-alpha`)
+# XMX Linux Driver Manager (very early alpha)
 
 ![Version](https://shields.io)
 ![Platform](https://shields.io)
