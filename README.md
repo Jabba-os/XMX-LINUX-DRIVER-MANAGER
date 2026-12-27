@@ -74,10 +74,10 @@ Cachyos 7.4 (current, always tested on up to date)
 
 Benchmarks:
 Everwind:
-with driver (xess quality)~80fps ultra
-with driver (xess quality+xefg 2x)~140-160fps
-with driver (xess quality+xefg 3x)~180fps
-with driver (xess quality+xefg 4x)~200-210fps
+**with driver (xess quality)~80fps ultra
+**with driver (xess quality+xefg 2x)~140-160fps
+**with driver (xess quality+xefg 3x)~180fps
+**with driver (xess quality+xefg 4x)~200-210fps
 
 
 
