@@ -62,6 +62,26 @@ chmod +x install.sh
 Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manager.py`.
 
 
+
+
+## Current benchmarks:
+Test Build:
+Ryzen 7 5800x 
+Intel Arc b570
+1080p
+16gb ram
+Cachyos 7.4 (current, always tested on up to date)
+
+Benchmarks:
+Everwind:
+with driver (xess quality)~80fps ultra
+with driver (xess quality+xefg 2x)~140-160fps
+with driver (xess quality+xefg 3x)~180fps
+with driver (xess quality+xefg 4x)~200-210fps
+
+
+
+
 ## 🛠️ Tech Stack & Development
 
 - **Language & GUI:** Python 3, PyQt6 (custom Liquid Glass QSS theme), Pillow
