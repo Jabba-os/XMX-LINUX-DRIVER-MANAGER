@@ -5,7 +5,7 @@
 ![GPU](https://shields.io)
 ![License](https://shields.io)
 
-An open-source **Liquid Glass** PyQt6 graphical manager (GUI wrapper) for **Intel Arc (Alchemist & Battlemage)** GPUs on Linux.
+An open-source (GUI wrapper) for **Intel Arc (Alchemist & Battlemage)** XMX cores driver on Linux.
 
 > **ℹ️ Third-Party Tools Notice:** **XMX Linux Driver Manager** does **not** include its own GPU driver or upscaling binaries. Instead, it acts as a unified GUI frontend that downloads, configures, and orchestrates open-source drivers, Vulkan layers, and overlays created by third-party developers (listed below).
 
