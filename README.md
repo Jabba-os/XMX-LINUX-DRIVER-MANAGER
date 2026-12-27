@@ -13,6 +13,16 @@ An open-source **Liquid Glass** PyQt6 graphical manager (GUI wrapper) for **Inte
 
 ---
 
+## ⚙️ How It Works (In Brief)
+
+**XMX Linux Driver Manager** is a lightweight Python/PyQt6 frontend that automates Intel Arc gaming setups on Linux without bundling any third-party binaries:
+
+1. **Driver & Layer Setup:** Fetches and installs the custom Intel XeSS XMX Vulkan layer from **[HHHHanasak1/xess-xmx-linux](https://github.com)** directly from GitHub.
+2. **Upscaler & Frame Gen Orchestration:** Configures **XeSS 3.0 MFG (`XESS_FG=2..5`)**, injects **[cdozdil/OptiScaler](https://github.com)** DLL proxies (`dxgi.dll` / `winmm.dll`) into Steam game folders, or enables **[PancakeTAS/lsfg-vk](https://github.com)** Vulkan frame generation.
+3. **Steam & Overlay Integration:** Auto-scans Steam libraries (`libraryfolders.vdf` / `appmanifest_*.acf`), generates ready-to-paste `%command%` launch options with **[flightlessmango/MangoHud](https://github.com)** verification badges and **[emersion/mako](https://github.com)** OSD notifications, and reads live GPU telemetry from Linux `sysfs`/`hwmon`.
+
+---
+
 ## 🔗 Built On & Third-Party Projects
 
 This project relies on and integrates the following open-source projects created by their respective authors:
