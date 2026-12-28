@@ -1,15 +1,15 @@
-# XMX Linux Driver Manager (very early alpha)
+# XMX Linux Driver Manager (`v0.2.1-alpha`)
 
 ![Version](https://shields.io)
 ![Platform](https://shields.io)
 ![GPU](https://shields.io)
 ![License](https://shields.io)
 
-An open-source (GUI wrapper) for **Intel Arc (Alchemist & Battlemage)** XMX cores driver on Linux.
+An open-source **Liquid Glass** PyQt6 graphical manager (GUI wrapper) for **Intel Arc (Alchemist & Battlemage)** GPUs on Linux.
 
 > **ℹ️ Third-Party Tools Notice:** **XMX Linux Driver Manager** does **not** include its own GPU driver or upscaling binaries. Instead, it acts as a unified GUI frontend that downloads, configures, and orchestrates open-source drivers, Vulkan layers, and overlays created by third-party developers (listed below).
 
-> **⚠️ Alpha Notice (`v0.1.0-alpha`):** Early public alpha release tested on CachyOS (KDE Plasma 6 / Wayland) with Intel Arc Battlemage GPUs.
+> **⚠️ Alpha Notice (`v0.2.1-alpha`):** Early public alpha release tested on CachyOS (KDE Plasma 6 / Wayland) with Intel Arc Battlemage GPUs.
 
 ---
 
@@ -60,21 +60,6 @@ chmod +x install.sh
 ```
 
 Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manager.py`.
-
-
-
-
-## Current benchmarks:
-
-- **Test Build:** Ryzen 7 5800X, Intel Arc B570, 1080p, 16 GB RAM, CachyOS (always tested on up-to-date packages)
-
-**Everwind (Ultra):**
-- XeSS Quality: ~80 FPS
-- XeSS Quality + XeFG 2x: ~140–160 FPS
-- XeSS Quality + XeFG 3x: ~180 FPS
-- XeSS Quality + XeFG 4x: ~200–210 FPS
-
-
 
 
 ## 🛠️ Tech Stack & Development

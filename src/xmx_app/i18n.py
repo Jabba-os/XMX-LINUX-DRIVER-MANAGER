@@ -81,6 +81,14 @@ def tr(lang, key):
     return STRINGS.get(lang, STRINGS["en"]).get(key, key)
 
 TILE_EN = {
+    "Oznacza w znaku wodnym dzielnik mnożnika FG (klatki przed generowaniem = FPS / N)": "Shows FG multiplier divisor in watermark (pre-FG FPS = FPS / N)",
+    "Pokaż dzielnik bazowego FPS (BASE_DIV_<N>)": "Show Base FPS Divisor (BASE_DIV_<N>)",
+    "Układa statystyki w jednej poziomej linii u góry ekranu": "Arranges all metrics in a single top horizontal bar",
+    "MangoHud: Kompaktowy pasek poziomy (Horizontal)": "MangoHud: Compact Horizontal Bar",
+    "Pokazuje wykres czasu klatek na żywo": "Displays real-time frame pacing graph",
+    "MangoHud: Wykres płynności klatek (Frametime Graph)": "MangoHud: Frametime Graph",
+    "Taktowanie GPU, pobór mocy W, temperatura, CPU, RAM i VRAM": "GPU clocks, power draw (W), temps, CPU, RAM and VRAM",
+    "MangoHud: Pełne metryki GPU/CPU/VRAM/Temp/Watt": "MangoHud: Full GPU/CPU/VRAM/Temp/Watt Metrics",
     "Intel XeSS XMX Auto (SDK 3.0.2+)": "Intel XeSS XMX Auto (SDK 3.0.2+)",
     "Aktualizuje libxess w grze i aktywuje sprzętowe rdzenie XMX": "Upgrades libxess in game and enables hardware XMX cores",
     "Intel XeSS Frame Gen / MFG": "Intel XeSS Frame Gen / MFG",
