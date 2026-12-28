@@ -50,10 +50,21 @@ This project relies on and integrates the following open-source projects created
 
 ---
 
-## 🚀 Quick Installation (Arch Linux / CachyOS)
+## 📋 System Requirements
+
+- **GPU:** Intel Arc Dedicated or Integrated GPU with XMX / Xe support (Alchemist A-series & Battlemage B-series)
+- **OS:** Any modern 64-bit Linux distribution (tested on **CachyOS**, **Arch Linux**, **Fedora / Nobara**, **Ubuntu / Debian**, **openSUSE**)
+- **Kernel & Drivers:** Linux Kernel **6.12+** (recommended for Battlemage `xe` driver) & **Mesa 24.3+** (`vulkan-intel` / ANV)
+- **Software Dependencies:** `Python 3.10+`, `PyQt6`, `Pillow`, `Steam` (native Linux client), `MangoHud` (optional, for in-game overlay & watermark)
+
+---
+
+## 🚀 Quick Installation (All Major Distros)
+
+The installer automatically detects **Arch / CachyOS**, **Fedora / Nobara**, **Ubuntu / Debian / Mint**, and **openSUSE**:
 
 ```bash
-git clone https://https://https://github.com
+git clone https://github.com/Jabba-os/XMX-LINUX-DRIVER-MANAGER.git
 cd XMX-LINUX-DRIVER-MANAGER
 chmod +x install.sh
 ./install.sh
