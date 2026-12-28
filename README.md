@@ -62,6 +62,21 @@ chmod +x install.sh
 Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manager.py`.
 
 
+## 📊 Benchmarks
+
+- **Test Build:** Ryzen 7 5800X, Intel Arc B570, 1080p, 16 GB RAM, CachyOS (always tested on up-to-date packages)
+
+### Everwind (Ultra Preset, 1080p)
+
+| Upscaling / Frame Generation Mode | Average FPS |
+|---|---|
+| **XeSS Quality** | `~80 FPS` |
+| **XeSS Quality + XeFG 2x** | `~140–160 FPS` |
+| **XeSS Quality + XeFG 3x** | `~180 FPS` |
+| **XeSS Quality + XeFG 4x** | `~200–210 FPS` |
+
+---
+
 ## 🛠️ Tech Stack & Development
 
 - **Language & GUI:** Python 3, PyQt6 (custom Liquid Glass QSS theme), Pillow
