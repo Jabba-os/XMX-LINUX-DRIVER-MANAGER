@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -e
-echo "Installing Linux XMX Manager v0.1.0-alpha..."
+echo "Installing Linux XMX Manager v0.2.1-alpha..."
 if command -v pacman &>/dev/null; then
     sudo pacman -S --needed --noconfirm python-pyqt6 python-pillow
 fi

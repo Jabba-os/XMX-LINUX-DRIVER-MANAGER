@@ -93,3 +93,20 @@ def run_uninstall(log_cb):
     proc.wait()
     VER_FILE.unlink(missing_ok=True)
     return proc.returncode == 0
+
+def get_hook_dll_versions(appid):
+    import re
+    log_path = Path.home() / ".cache/xess-xmx" / f"hook-{appid}.log"
+    if not log_path.exists():
+        return {}
+    try:
+        content = log_path.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return {}
+    found = {}
+    for dll in ("libxess_fg.dll", "libxell.dll", "libxess.dll"):
+        pat = re.escape(dll) + r"[^\r\n0-9]*(\d.*)"
+        m = re.search(pat, content, flags=re.I)
+        if m:
+            found[dll.replace(".dll", "")] = m.group(1)
+    return found

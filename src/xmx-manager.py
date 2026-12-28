@@ -257,16 +257,13 @@ class HubWindow(QMainWindow):
         else: p["env"].pop(k, None)
         self._persist()
 
-    def _on_tile_toggle(self, key, val, st):
-        if self.sel != "GLOBAL" and self.sel not in self.profiles:
-            self.profiles[self.sel] = json.loads(json.dumps(self.profiles.get("GLOBAL", {"env": {}, "args": []})))
-            self.cb_ovr.blockSignals(True)
-            self.cb_ovr.setChecked(True)
-            self.cb_ovr.blockSignals(False)
-            self._rebuild_games()
-        self._set_env(key, val, st)
-        if key == "XESS_FG":
-            QTimer.singleShot(220, self._render_tab)
+    def _clear_layout(self, lay):
+        while lay.count():
+            it = lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+            elif it.layout():
+                self._clear_layout(it.layout())
 
     def _add_tile(self, k, v, title, desc, env, en):
         card = QFrame()
@@ -276,22 +273,16 @@ class HubWindow(QMainWindow):
         vl = QVBoxLayout()
         vl.setSpacing(2)
         t = QLabel(_trt(self.lang, title))
-        t.setStyleSheet("font-weight: 700; font-size: 12px; color: #F8FAFC;")
+        t.setStyleSheet(f"font-weight: 700; font-size: 12px; color: {'#F8FAFC' if en else '#64748B'};")
         d = QLabel(f"{_trt(self.lang, desc)}  [{k}={v}]")
         d.setStyleSheet("font-size: 10px; color: #94A3B8;")
         vl.addWidget(t)
         vl.addWidget(d)
         hl.addLayout(vl, 1)
-        tog = LiquidToggle(k in env, True)
-        tog.toggled.connect(lambda st, key=k, val=v: self._on_tile_toggle(key, val, st))
+        tog = LiquidToggle(k in env, en)
+        tog.toggled.connect(lambda st, key=k, val=v: (self._set_env(key, val, st), QTimer.singleShot(220, self._render_tab) if key == "XESS_FG" else None))
         hl.addWidget(tog)
         self.c_lay.addWidget(card)
-
-    def _clear_layout(self, lay):
-        while lay.count():
-            it = lay.takeAt(0)
-            if it.widget(): it.widget().deleteLater()
-            elif it.layout(): self._clear_layout(it.layout())
 
     def _render_tab(self):
         self._clear_layout(self.c_lay)
@@ -349,7 +340,15 @@ class HubWindow(QMainWindow):
             bs = QPushButton("Zapisz"); bs.setObjectName("PrimaryBtn"); bs.clicked.connect(lambda: self._save_args(ent.text()))
             cr.addWidget(ent, 1); cr.addWidget(bs); self.c_lay.addLayout(cr)
         elif self.active_tab == "HUD":
-            for k, v, t, d in [("XMX_WATERMARK","1","Znak wodny w grze (TYLKO gdy XMX + Per-Game OK)","Zielony napis w rogu tylko jeśli profil gry i XMX działają"),("MANGOHUD","1","Włącz nakładkę MangoHud","Licznik FPS i statystyki w grze"),("MANGOHUD_CONFIG","fps,frametime,gpu_stats,gpu_temp,gpu_power,vram,cpu_stats","Layout: Full Intel Arc Metrics","FPS + wykres klatek + taktowanie, moc, temp i CPU")]:
+            for k, v, t, d in [
+                ("MAKO_OSD","1","Powiadomienie Mako OSD przy starcie","Dymek z aktywnymi warstwami po odpaleniu gry"),
+                ("XMX_WATERMARK","1","Znak wodny w grze (TYLKO gdy XMX + Per-Game OK)","Zielony napis w rogu potwierdzający profil gry i mnożnik FG"),
+                ("MANGOHUD","1","Włącz nakładkę MangoHud","Licznik FPS i statystyki w grze"),
+                ("MH_FULL","1","MangoHud: Pełne metryki GPU/CPU/VRAM/Temp/Watt","Taktowanie GPU, pobór mocy W, temperatura, CPU, RAM i VRAM"),
+                ("MH_GRAPH","1","MangoHud: Wykres płynności klatek (Frametime Graph)","Pokazuje wykres czasu klatek na żywo"),
+                ("MH_HORIZ","1","MangoHud: Kompaktowy pasek poziomy (Horizontal)","Układa statystyki w jednej poziomej linii u góry ekranu"),
+                ("MH_BASE_FPS","1","Pokaż dzielnik bazowego FPS (BASE_DIV_<N>)","Oznacza w znaku wodnym dzielnik mnożnika FG (klatki przed generowaniem = FPS / N)"),
+            ]:
                 self._add_tile(k, v, t, d, env, en)
         self.c_lay.addStretch()
 
@@ -367,20 +366,20 @@ class HubWindow(QMainWindow):
 
     def _show_launch_modal(self):
         self._persist()
-        cmd = build_launch_string(self.sel, self.profiles)
+        cmd = f"{Path.home()}/bin/xmx-run %command%"
         QApplication.clipboard().setText(cmd)
         dlg = QDialog(self)
-        dlg.setWindowTitle("Steam Launch Options")
-        dlg.setFixedSize(560, 230)
+        dlg.setWindowTitle("Dynamic Steam Wrapper (xmx-run)")
+        dlg.setFixedSize(560, 235)
         dlg.setStyleSheet("QDialog { background: #0B1222; border: 1px solid rgba(56,189,248,120); border-radius: 16px; } QLabel { color: #F1F5F9; }")
         vl = QVBoxLayout(dlg); vl.setContentsMargins(20, 18, 20, 18); vl.setSpacing(10)
-        hdr = QLabel(_tr(self.lang, "dlg_hdr"))
+        hdr = QLabel("✓ Skopiowano dynamiczny wrapper! Wklej RAZ w Steam → Opcje uruchamiania:" if self.lang == "pl" else "✓ Dynamic wrapper copied! Paste ONCE into Steam → Launch Options:")
         hdr.setStyleSheet("color: #34D399; font-weight: 800; font-size: 13px;")
         vl.addWidget(hdr)
         box = QLineEdit(cmd); box.setReadOnly(True); box.selectAll()
         box.setStyleSheet("background: rgba(15,23,42,230); color: #38BDF8; border: 1px solid rgba(56,189,248,90); border-radius: 10px; padding: 10px; font-family: monospace; font-size: 12px;")
         vl.addWidget(box)
-        hint = QLabel(_tr(self.lang, "dlg_hint"))
+        hint = QLabel("Od teraz wszystkie suwaki (2x-5x, MangoHud, Override) aktualizują się NA ŻYWO bez zamykania Steama!" if self.lang == "pl" else "All toggles (2x-5x, MangoHud, Override) now update LIVE on game launch without restarting Steam!")
         hint.setStyleSheet("color: #94A3B8; font-size: 11px;")
         vl.addWidget(hint)
         br = QHBoxLayout()
