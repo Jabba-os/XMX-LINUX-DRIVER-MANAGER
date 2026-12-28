@@ -95,7 +95,7 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
 - **Why `XeFG` is not recommended here:**
   - On **Proton 10.0**, the game suffers from severe VKD3D/CPU queue stalls (GPU usage drops to ~29% at ~25–30 FPS, and `XESS_ASYNC=1` triggers a Wine C++ Runtime error).
   - Switching to **Proton Experimental** unlocks **XeSS 3.0 MFG 3x** and boosts the FPS counter to **~74+ FPS (`13.5 ms`)**, **however noticeable micro-stuttering persists** because the game engine forces its own frame pacing path (`XMX_LAYER_PACE=1`) over its built-in UE5 XeSS 3.0.5 libraries.
-  - **Best Smoothness:** Disable `XESS=auto` and `XeFG` for this title in XMX Manager and use **in-game `AMD FSR (Native)` + built-in `FSR Frame Generation`** for smooth **~50–60 FPS** without micro-stutters.
+  - **Best Smoothness:** Disable `XESS=auto` and `XeFG` for this title in XMX Manager and use **in-game `AMD FSR (Native)` + built-in `FSR Frame Generation`** for smooth **~50–60 FPS**(on medium/high) without micro-stutters.
 
 ---
 
