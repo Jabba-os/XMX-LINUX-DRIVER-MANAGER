@@ -7,6 +7,8 @@
 
 A clean, easy-to-use control panel for **Intel Arc (Alchemist & Battlemage)** graphics cards on Linux. Turn on **Intel XeSS**, **Multi-Frame Generation (2x–5x)**, **OptiScaler**, **Lossless Scaling**, and **MangoHud** for your Steam games with a single click — no terminal commands, config editing, or Steam Launch Options needed.
 
+📓 **Follow development progress in [`DEVLOG.md`](DEVLOG.md).**
+
 > **ℹ️ Good to know:** This app is a simple all-in-one manager that sets up and connects trusted open-source tools made by the Linux gaming community (all credited with links below).
 
 > **⚠️ Alpha Notice (`v0.2.1-alpha`):** Early public alpha release tested on CachyOS (KDE Plasma 6 / Wayland) with Intel Arc Battlemage GPUs.

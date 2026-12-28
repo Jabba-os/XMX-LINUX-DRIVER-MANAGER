@@ -1,0 +1,35 @@
+# Developer Log (Devlog) — XMX Linux Driver Manager
+
+Chronological engineering log tracking new features, hardware testing on **Intel Arc B570 (Battlemage)**, bug fixes, and architectural decisions.
+
+---
+
+## 2026-12-28 — Preparing `v0.2.2-alpha` (Local Build & QA Testing)
+### What Was Built Today
+- **Browser-Style Top Tab Navigation & Larger UI (`1280x820`):** Replaced crowded rows with clean text navigation across **Games & Mods**, **GPU Control & OC**, **System & Diagnostics**, and **Settings**, an auto-wrapping `FlowLayout` for per-game sub-tabs, a quick game-list refresh button (`↻`), and a soft blurred game-art backdrop.
+- **Universal Intel Arc GPU Control & OC (`gpu_tuner.py`):**
+  - Auto-detects any Intel Arc GPU (`0x8086`) across both `xe` and legacy `i915` kernel drivers.
+  - Displays live hardware specs (`VRAM`, active/boost clocks, fan `RPM`, `GPU pkg` temp, and `VRAM` memory chip temps) alongside 1-click presets (**Silent / Eco**, **Balanced / Stock**, **Performance / OC**), manual TDP (`power1_cap`) and clock (`min_freq` / `max_freq`) sliders safely capped at `rp0_freq`, and optional `systemd` boot persistence.
+- **Gamescope Microcompositor Integration:** Added per-game and global toggles for `gamescope` (`-f` / `-b`, output resolution `1080p`/`1440p`/`4K`, refresh cap `-r`, AMD FSR / NIS filters `-F`, and `--mangoapp`).
+- **Smart Add-on Detection & Per-Game Maintenance (`addons_manager.py`):**
+  - Automatically scans Steam library directories (`libraryfolders.vdf` + `appmanifest_*.acf`) to detect pre-existing **OptiScaler** installations (e.g., *Mafia: The Old Country*) and offers 1-click injection/removal without touching Steam Launch Options.
+  - Detects system-wide **LSFG-VK** layers, downloads releases from GitHub (`cdozdil/OptiScaler`, `PancakeTAS/lsfg-vk`), shows per-game **Proton** versions, and provides 1-click per-game **Steam Shader Cache** cleanup.
+- **KDE System Tray, Startup Driver Update Check & Deep-Sleep Mode:** Added `QSystemTrayIcon` integration, quick GPU preset switching from the tray right-click menu, `--minimized` autostart, startup update notifications for the custom `xess-xmx-linux` driver, and a `0% CPU` + RAM cache release mode when minimized to tray.
+
+### Next Steps
+- Run full stability and UI bug testing across multiple Steam titles on **CachyOS (KDE Plasma 6 / Wayland)** before packaging and publishing the `v0.2.2-alpha` `.AppImage` release.
+
+---
+
+## 2026-12-28 — Released `v0.2.1-alpha`
+### Breakthroughs & Fixes
+- **Zero-Launch-Options Steam Automation:** Eliminated the need to paste `%command%` strings into Steam or restart Steam when changing Frame Gen multipliers (`2x`–`5x`). Generates per-executable `wine-<exe>.conf` files in `~/.config/MangoHud/` and live-syncs `systemd` / `50-xess-xmx.conf`.
+- **MangoHud `legacy_layout=0` & Base FPS Watermark:** Fixed UE5 startup crashes (*Everwind*) and rendered `ARC_XMX_FG_<N>x_BASE_DIV_<N>_ID_<APPID>` cleanly at the top of the overlay.
+- **Multi-Distro Installer (`install.sh`):** Added automatic package detection for `pacman`, `dnf`, `apt-get`, and `zypper` (tested exclusively on CachyOS).
+
+---
+
+## 2026-12-27 — Released `v0.1.0-alpha`
+### Initial Public Release
+- Built the initial PyQt6 control hub orchestrating `xess-xmx-linux` (`HHHHanasak1`), `OptiScaler`, `lsfg-vk`, `MangoHud`, and `Mako` OSD.
+- Validated **Intel XeSS 3.0 Multi-Frame Generation (2x–4x)** on **Ryzen 7 5800X + Intel Arc B570** in *Everwind* (1080p Ultra: `~80 FPS` XeSS Quality -> `~200–210 FPS` with XeFG 4x).
