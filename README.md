@@ -5,9 +5,9 @@
 ![GPU](https://shields.io)
 ![License](https://shields.io)
 
-An open-source **Liquid Glass** PyQt6 graphical manager (GUI wrapper) for **Intel Arc (Alchemist & Battlemage)** GPUs on Linux.
+A clean, easy-to-use control panel for **Intel Arc (Alchemist & Battlemage)** graphics cards on Linux. Turn on **Intel XeSS**, **Multi-Frame Generation (2x–5x)**, **OptiScaler**, **Lossless Scaling**, and **MangoHud** for your Steam games with a single click — no terminal commands, config editing, or Steam Launch Options needed.
 
-> **ℹ️ Third-Party Tools Notice:** **XMX Linux Driver Manager** does **not** include its own GPU driver or upscaling binaries. Instead, it acts as a unified GUI frontend that downloads, configures, and orchestrates open-source drivers, Vulkan layers, and overlays created by third-party developers (listed below).
+> **ℹ️ Good to know:** This app is a simple all-in-one manager that sets up and connects trusted open-source tools made by the Linux gaming community (all credited with links below).
 
 > **⚠️ Alpha Notice (`v0.2.1-alpha`):** Early public alpha release tested on CachyOS (KDE Plasma 6 / Wayland) with Intel Arc Battlemage GPUs.
 
