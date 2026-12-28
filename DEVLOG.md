@@ -4,6 +4,14 @@ Chronological engineering log tracking new features, hardware testing on **Intel
 
 ---
 
+## 2026-12-28 (Night) — Game Testing & Compatibility Findings (`0.2.2 dev version`)
+### Tested: *Mafia: The Old Country* (1080p, Ryzen 7 5800X + Intel Arc B570)
+- **Proton 10.0 vs. Proton Experimental:** Discovered that running this Unreal Engine 5 title on **Proton 10.0** causes severe VKD3D/CPU queue stalls (GPU utilization drops to ~29% at ~25–30 FPS, and enabling `XESS_ASYNC=1` triggers a Wine C++ Runtime crash). Switching to **Proton Experimental** resolves the bottleneck and unlocks hardware **XeSS 3.0 MFG 3x**, raising the FPS counter to **~74+ FPS (`13.5 ms`)**.
+- **Frame Pacing & Final Recommendation:** Because the game ships with built-in UE5 `Intel XeSS 3.0.5` libraries that enforce their own frame pacing (`XMX_LAYER_PACE=1`), noticeable micro-stuttering persists with forced `XeFG`. For the smoothest gameplay in *Mafia: The Old Country*, disabling `XESS=auto` / `XeFG` in XMX Manager and using **in-game `AMD FSR (Native)` + built-in `FSR Frame Generation`** (~50–60 FPS) is recommended.
+- **UI & Add-on Scanner Validation:** Verified automatic detection and cleanup of pre-existing Goverlay/OptiScaler installations (`dxgi.dll`, `OptiScaler.ini`), per-game `Clear Shader Cache`, `Clear Log` button, and live `PL` / `EN` switching across all 4 browser-style top tabs.
+
+---
+
 ## 2026-12-28 — Preparing `v0.2.2-alpha` (Local Build & QA Testing)
 ### What Was Built Today
 - **Browser-Style Top Tab Navigation & Larger UI (`1280x820`):** Replaced crowded rows with clean text navigation across **Games & Mods**, **GPU Control & OC**, **System & Diagnostics**, and **Settings**, an auto-wrapping `FlowLayout` for per-game sub-tabs, a quick game-list refresh button (`↻`), and a soft blurred game-art backdrop.
