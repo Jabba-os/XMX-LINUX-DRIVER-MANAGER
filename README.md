@@ -54,7 +54,7 @@ This project relies on and integrates the following open-source projects created
 
 - **GPU:** Intel Arc Dedicated or Integrated GPU with XMX / Xe support (Alchemist A-series & Battlemage B-series)
 - **OS:** Any modern 64-bit Linux distribution (tested on **CachyOS**, **Arch Linux**, **Fedora / Nobara**, **Ubuntu / Debian**, **openSUSE**)
-- **Kernel & Drivers:** Linux Kernel **6.12+** (recommended for Battlemage `xe` driver) & **Mesa 24.3+** (`vulkan-intel` / ANV)
+- **Kernel & Vulkan:** Linux Kernel **6.12+** + basic Intel Vulkan runtime (`vulkan-intel` / `mesa-vulkan-drivers`) — the custom **[xess-xmx-linux](https://github.com/HHHHanasak1/xess-xmx-linux)** driver/layer is **downloaded and installed automatically by the app in 1 click**
 - **Software Dependencies:** `Python 3.10+`, `PyQt6`, `Pillow`, `Steam` (native Linux client), `MangoHud` (optional, for in-game overlay & watermark)
 
 ---
