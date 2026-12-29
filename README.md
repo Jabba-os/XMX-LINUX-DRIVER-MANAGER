@@ -5,6 +5,7 @@
 ![GPU](https://shields.io)
 ![License](https://shields.io)
 
+DISCLAIMER:Please before reporting an issue check if there is listed your problem already and check roadmap if am working on this right now (i update it 2/3 times a day)
 A clean, easy-to-use control panel for **Intel Arc (Alchemist & Battlemage)** graphics cards on Linux. Turn on **Intel XeSS**, **Multi-Frame Generation (2x–5x)**, **OptiScaler**, **Lossless Scaling**, and **MangoHud** for your Steam games with a single click — no terminal commands, config editing, or Steam Launch Options needed.
 
 📓 **Follow development progress in [`DEVLOG.md`](DEVLOG.md).**
