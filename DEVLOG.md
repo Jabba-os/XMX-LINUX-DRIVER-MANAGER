@@ -4,6 +4,19 @@ Chronological engineering log tracking new features, hardware testing on **Intel
 
 ---
 
+## 2026-12-29 — `lsfg-vk 2.1.0` Integration, Model Switcher & Multi-Drive `.exe` Discovery (`0.2.2 dev`)
+### What Was Built & Fixed Today
+- **Full `lsfg-vk 2.1.0` Pipeline Integration:**
+  - Updated environment variable mapping to match the latest `lsfg-vk 2.1.0` layer (`LSFGVK_ENV=1`, `LSFGVK_MULTIPLIER`, `LSFGVK_DLL_PATH`, and `DISABLE_LSFGVK`), and automatically injected `VK_LAYER_LSFGVK_frame_generation` into `VK_LOADER_LAYERS_ENABLE`.
+  - Updated `~/.config/lsfg-vk/conf.toml` generation to strict `version = 2` (`[[profile]]` + `active_in = [...]` array syntax), auto-locating `lsfg-vk.dll` / `Lossless.dll` across any secondary Steam drive via `libraryfolders.vdf`.
+- **LSFG Model Version Selector (`4.0` vs. `3.1`):** Added a model selector in the **LSFG-VK & Mako** tab allowing users to switch between **LSFG 4.0 (Default / Best Quality)** and **LSFG 3.1 (Legacy / Fast)**.
+- **Universal Multi-Drive `.exe` Discovery & Session Cleanup:** Enhanced `_find_game_exes()` to recursively scan game folders across all mounted Steam libraries (including `Binaries/Win64/`, `bin/x64/`, and 15-character Linux `/proc/comm` process names) and added automatic `systemctl --user unset-environment` cleanup when toggles like `FSR=xess` are disabled.
+
+### Known Issue (Deferred)
+- **MangoHud FPS Counter with `LSFG-VK`:** Frame generation via `lsfg-vk 2.1.0` works visually in-game, however **MangoHud** currently still reports the pre-LSFG base framerate on Wayland/XWayland despite layer ordering adjustments. Investigating MangoHud post-present frame counting for `LSFG-VK` is deferred for a future update.
+
+---
+
 ## 2026-12-28 (Night) — Game Testing & Compatibility Findings (`0.2.2 dev version`)
 ### Tested: *Mafia: The Old Country* (1080p, Ryzen 7 5800X + Intel Arc B570)
 - **Proton 10.0 vs. Proton Experimental:** Discovered that running this Unreal Engine 5 title on **Proton 10.0** causes severe VKD3D/CPU queue stalls (GPU utilization drops to ~29% at ~25–30 FPS, and enabling `XESS_ASYNC=1` triggers a Wine C++ Runtime crash). Switching to **Proton Experimental** resolves the bottleneck and unlocks hardware **XeSS 3.0 MFG 3x**, raising the FPS counter to **~74+ FPS (`13.5 ms`)**.
