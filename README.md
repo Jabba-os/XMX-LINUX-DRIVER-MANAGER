@@ -100,6 +100,23 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
   - **External `LSFG-VK 4.0` (`lsfg-vk 2.1.0`):** Tested and confirmed working in *Mafia: The Old Country* via the **LSFG-VK & Mako** tab (note: MangoHud currently still displays the pre-LSFG base FPS readout).
 ---
 
+### Cyberpunk 2077 (v2.51, 1080p, Custom Max + Ray Tracing Ultra, Tested on `v0.2.2-alpha`)
+- **Proton Version:** `Proton Experimental` (`--launcher-skip`)
+- **Driver Hook Behavior:** Automatically upgrades built-in `libxess.dll` (`2.0.1.41` -> `2.0.2.68`), `libxess_fg.dll` (`1.1.0.19` -> `1.3.1.78`), and `libxell.dll` (`1.1.0.6` -> `1.3.2.10`).
+
+| Configuration (1080p, Max + RT Ultra) | Avg FPS | Min / Max FPS | Notes |
+| :--- | :---: | :---: | :--- |
+| **Native 1080p (No Upscaler / No FG)** | `20.65 FPS` | `15.78` / `29.00` | Built-in benchmark (`64.54s`, `1333` frames) |
+| **Intel XeSS 2.0 (`Quality`) — No FG** | `Crash` | — | Engine `flatlined` crash on RT Ultra without FG |
+| **Intel XeSS 2.0 (`Quality`) + `XeFG 2x`** | `47.33 FPS` | `32.88` / `61.84` | Built-in benchmark (`64.39s`, `3048` frames) |
+| **Intel XeSS 2.0 (`Auto`) + `XeFG 3x`** | `~55–60 FPS`* | — | *Likely inaccurate due to MangoHud FPS readout bug at `3x`/`4x` (`50 FPS` cap recommended) |
+
+- **Technical Notes:**
+  - In-game **Frame Generation** must be set to **`Intel XeSS Frame Generation`** (keep `FSR=xess` disabled since the game ships native XeSS FG).
+  - **MangoHud Readout:** MangoHud accurately reports multiplied FPS at **`2x`**, while at **`3x` / `4x`** on Wayland (`144 Hz` display) it reflects the pre-compositor base framerate (`72 FPS` cap = half refresh rate).
+
+---
+
 ## 🛠️ Tech Stack & Development
 
 - **Language & GUI:** Python 3, PyQt6 (custom Liquid Glass QSS theme), Pillow

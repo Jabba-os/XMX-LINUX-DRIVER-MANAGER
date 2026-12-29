@@ -4,6 +4,16 @@ Chronological engineering log tracking new features, hardware testing on **Intel
 
 ---
 
+## 2026-12-29 (Evening) — *Cyberpunk 2077* v2.51 Ray Tracing Ultra Benchmarks (`v0.2.2-alpha`)
+### Benchmark Results (1080p, Custom Max + RT Ultra, Proton Experimental)
+- **Native 1080p (No Upscaler / FG):** `20.65 Avg FPS` (`15.78` Min / `29.00` Max).
+- **Intel XeSS 2.0 (`Quality`, No FG):** Reproduced an engine `flatlined` crash under full RT Ultra load.
+- **Intel XeSS 2.0 (`Quality`) + `XeFG 2x`:** `47.33 Avg FPS` (`32.88` Min / `61.84` Max), more than doubling baseline performance.
+- **Intel XeSS 2.0 (`Auto`) + `XeFG 3x`:** `~55–60 FPS` *(likely inaccurate due to the known MangoHud FPS readout bug at `3x`/`4x`; `50 FPS` frame cap recommended for optimal pacing)*.
+- **Layer & HUD Findings:** Verified in-flight DLL replacement (`libxess_fg.dll 1.1.0.19 -> 1.3.1.78`) and isolated `VK_LAYER_LSFGVK_frame_generation` so it only loads when LSFG-VK is active, preventing swapchain conflicts with `VK_LAYER_XESS_xmx`. Documented that MangoHud reports full FPS at `2x` but shows half-refresh base FPS (`72 FPS` on `144 Hz`) at `3x`/`4x`.
+
+---
+
 ## 2026-12-29 — `lsfg-vk 2.1.0` Integration, Model Switcher & Multi-Drive `.exe` Discovery (`0.2.2 dev`)
 ### What Was Built & Fixed Today
 - **Full `lsfg-vk 2.1.0` Pipeline Integration:**
