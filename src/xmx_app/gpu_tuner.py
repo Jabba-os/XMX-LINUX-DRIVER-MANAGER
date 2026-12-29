@@ -1,0 +1,105 @@
+import json, re, subprocess
+from pathlib import Path
+
+GPU_CFG = Path.home() / ".config/xmx-manager/gpu_tuning.json"
+
+def find_intel_gpu():
+    for card in sorted(Path("/sys/class/drm").glob("card[0-9]")):
+        dev = card / "device"
+        vf = dev / "vendor"
+        if vf.exists() and "8086" in vf.read_text(errors="ignore"):
+            hwmon = None
+            hw_root = dev / "hwmon"
+            if hw_root.exists():
+                subs = sorted(hw_root.glob("hwmon*"))
+                if subs:
+                    hwmon = subs[0]
+            freq0 = dev / "tile0/gt0/freq0"
+            return card, dev, hwmon, (freq0 if freq0.exists() else None)
+    return None, None, None, None
+
+def _read_int(path, div=1, default=0):
+    try:
+        if path and path.exists():
+            return int(path.read_text().strip()) // div
+    except Exception:
+        pass
+    return default
+
+def _detect_model_name(dev):
+    try:
+        slot = dev.resolve().name
+        out = subprocess.check_output(["lspci", "-s", slot], text=True, stderr=subprocess.DEVNULL)
+        m = re.search(r"Intel Corporation\s+(.+?)(?:\s+\[|\s+\(rev|$)", out)
+        if m:
+            return "Intel " + m.group(1).strip()
+    except Exception:
+        pass
+    return "Intel Arc Graphics"
+
+def get_gpu_specs():
+    card, dev, hwmon, freq0 = find_intel_gpu()
+    if not dev:
+        return {"found": False}
+    drv = (dev / "driver").resolve().name if (dev / "driver").is_symlink() else "xe"
+    model = _detect_model_name(dev)
+    vram_mb = _read_int(dev / "mem_info_vram_total", 1024 * 1024, 0)
+    did = (dev / "device").read_text().strip() if (dev / "device").exists() else "unknown"
+    p_cap = _read_int(hwmon / "power1_cap" if hwmon else None, 1000000, 150)
+    p_crit = _read_int(hwmon / "power1_crit" if hwmon else None, 1000000, 250)
+    fan_rpm = _read_int(hwmon / "fan1_input" if hwmon else None, 1, 0)
+    t_pkg = _read_int(hwmon / "temp2_input" if hwmon else None, 1000, _read_int(hwmon / "temp1_input" if hwmon else None, 1000, 0))
+    t_vram = _read_int(hwmon / "temp3_input" if hwmon else None, 1000, 0)
+    if freq0:
+        min_f = _read_int(freq0 / "min_freq", 1, 500)
+        max_f = _read_int(freq0 / "max_freq", 1, 2400)
+        act_f = _read_int(freq0 / "act_freq", 1, 0)
+        rp0_f = _read_int(freq0 / "rp0_freq", 1, max_f)
+        rpe_f = _read_int(freq0 / "rpe_freq", 1, 300)
+    else:
+        min_f = _read_int(card / "gt_min_freq_mhz", 1, 500)
+        max_f = _read_int(card / "gt_max_freq_mhz", 1, 2400)
+        act_f = _read_int(card / "gt_act_freq_mhz", 1, 0)
+        rp0_f = _read_int(card / "gt_RP0_freq_mhz", 1, max_f)
+        rpe_f = _read_int(card / "gt_RPn_freq_mhz", 1, 300)
+    prof = "base"
+    if freq0 and (freq0 / "power_profile").exists():
+        if "[power_saving]" in (freq0 / "power_profile").read_text():
+            prof = "power_saving"
+    return {
+        "found": True, "model": model, "card": card.name, "device_id": did, "driver": drv,
+        "vram_mb": vram_mb, "power_w": p_cap, "power_max_w": max(p_cap, min(p_crit, 260)),
+        "fan_rpm": fan_rpm, "temp_pkg": t_pkg, "temp_vram": t_vram,
+        "min_freq": min_f, "max_freq": max_f, "act_freq": act_f,
+        "rp0_freq": rp0_f, "rpe_freq": rpe_f, "power_profile": prof
+    }
+
+def apply_gpu_tuning(power_w, min_mhz, max_mhz, k_profile, persist_boot=False):
+    card, dev, hwmon, freq0 = find_intel_gpu()
+    if not dev:
+        return False, "Intel Arc GPU not detected."
+    cmds = []
+    if hwmon and (hwmon / "power1_cap").exists():
+        uw = int(power_w) * 1000000
+        cmds.append(f"echo {uw} > {hwmon}/power1_cap")
+    if freq0:
+        if (freq0 / "power_profile").exists():
+            cmds.append(f"echo {k_profile} > {freq0}/power_profile")
+        if (freq0 / "min_freq").exists() and (freq0 / "max_freq").exists():
+            cmds.append(f"echo {int(min_mhz)} > {freq0}/min_freq && echo {int(max_mhz)} > {freq0}/max_freq")
+    elif (card / "gt_min_freq_mhz").exists():
+        cmds.append(f"echo {int(min_mhz)} > {card}/gt_min_freq_mhz && echo {int(max_mhz)} > {card}/gt_max_freq_mhz")
+    if persist_boot:
+        inner = " && ".join(cmds)
+        q1 = chr(39)
+        svc = chr(10).join(["[Unit]", "Description=XMX GPU Tuning", "After=multi-user.target", "[Service]", "Type=oneshot", "ExecStart=/usr/bin/bash -c " + q1 + inner + q1, "[Install]", "WantedBy=multi-user.target"]) + chr(10)
+        cmds.append(f"printf %s {repr(svc)} > /etc/systemd/system/xmx-gpu-tune.service && systemctl daemon-reload && systemctl enable xmx-gpu-tune.service")
+    else:
+        cmds.append("systemctl disable xmx-gpu-tune.service 2>/dev/null || true; rm -f /etc/systemd/system/xmx-gpu-tune.service")
+    full_sh = " && ".join(cmds)
+    res = subprocess.run(["pkexec", "bash", "-c", full_sh], capture_output=True, text=True)
+    GPU_CFG.parent.mkdir(parents=True, exist_ok=True)
+    GPU_CFG.write_text(json.dumps({"power_w": power_w, "min_mhz": min_mhz, "max_mhz": max_mhz, "k_profile": k_profile, "persist_boot": persist_boot}, indent=2))
+    if res.returncode == 0:
+        return True, f"Applied: {power_w}W | {min_mhz}-{max_mhz} MHz | Profile: {k_profile}"
+    return False, (res.stderr.strip() or "Authorization cancelled or kernel rejected value.")

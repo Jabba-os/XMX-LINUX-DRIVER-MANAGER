@@ -114,30 +114,180 @@ def scan_games():
     return sorted(found, key=lambda x: x[1].lower())
 
 def _find_game_exes(appid):
-    exes = []
-    libs = [Path.home() / ".local/share/Steam/steamapps"]
-    vdf = libs[0] / "libraryfolders.vdf"
-    if vdf.exists():
-        for m in re.finditer(r"\"path\"\s+\"([^\"]+)\"", vdf.read_text(errors="ignore")):
-            lp = Path(m.group(1)) / "steamapps"
-            if lp.exists() and lp not in libs:
-                libs.append(lp)
-    for lib in libs:
+    found = set()
+    if not appid or appid == "GLOBAL":
+        return []
+    skip_words = ("crash", "unins", "redist", "setup", "prereq", "dxsetup", "vcredist", "easyanticheat", "battleye", "updater")
+    q = chr(34)
+    for lib in _all_steam_libs():
         acf = lib / f"appmanifest_{appid}.acf"
         if acf.exists():
-            m = re.search(r"\"installdir\"\s+\"([^\"]+)\"", acf.read_text(errors="ignore"))
-            if m:
-                gdir = lib / "common" / m.group(1)
-                if gdir.exists():
-                    for exe in gdir.rglob("*.exe"):
-                        if not any(x in exe.name.lower() for x in ("crash", "unins", "redist", "setup", "ue4prereq")):
-                            exes.append(exe.stem)
-    return list(dict.fromkeys(exes))
+            for ln in acf.read_text(errors="ignore").splitlines():
+                if (q + "installdir" + q) in ln:
+                    parts = ln.split(q)
+                    if len(parts) >= 4:
+                        gd = lib / "common" / parts[3]
+                        if gd.exists():
+                            for ef in gd.rglob("*.exe"):
+                                low = ef.name.lower()
+                                if not any(w in low for w in skip_words):
+                                    found.add(ef.stem)
+    return sorted(found)
+def build_gamescope_prefix(env):
+    if env.get("GS_ENABLE") != "1":
+        return []
+    gs = ["gamescope"]
+    if env.get("GS_BORDERLESS") == "1":
+        gs.append("-b")
+    else:
+        gs.append("-f")
+    res = str(env.get("GS_RES", "native"))
+    if res == "1080p":
+        gs.extend(["-W", "1920", "-H", "1080"])
+    elif res == "1440p":
+        gs.extend(["-W", "2560", "-H", "1440"])
+    elif res == "4k":
+        gs.extend(["-W", "3840", "-H", "2160"])
+    hz = str(env.get("GS_HZ", "0"))
+    if hz.isdigit() and int(hz) > 0:
+        gs.extend(["-r", hz])
+    ups = str(env.get("GS_FILTER", "none"))
+    if ups in ("fsr", "nis"):
+        gs.extend(["-F", ups])
+    if env.get("GS_MANGOAPP") == "1":
+        gs.append("--mangoapp")
+    gs.append("--")
+    return gs
 
 def build_launch_string(appid, profiles):
-    return "# Zero Launch Options needed! Managed automatically via XMX & MangoHud per-exe configs."
+    is_pg = bool(appid and appid != "GLOBAL" and not str(appid).startswith("_") and isinstance(profiles.get(appid), dict))
+    raw = dict(profiles[appid] if is_pg else profiles.get("GLOBAL", {}))
+    env = dict(raw.get("env", {}))
+    args = list(raw.get("args", []))
+    gs_pref = build_gamescope_prefix(env)
+    skip = ("XMX_WATERMARK", "MAKO_OSD", "MH_FULL", "MH_GRAPH", "MH_HORIZ", "MH_BASE_FPS")
+    parts = []
+    for k, v in env.items():
+        if str(k).startswith("GS_") or k in skip:
+            continue
+        if k == "LSFG_MULTIPLIER" and int(v or 0) >= 2:
+            parts.extend(["LSFGVK_ENV=1", f"LSFGVK_MULTIPLIER={v}"])
+        else:
+            parts.append(f"{k}={v}")
+    return " ".join(gs_pref + parts + ["%command%"] + args)
+
+
+def _all_steam_libs():
+    libs = [Path.home() / ".local/share/Steam/steamapps"]
+    vdf = libs[0] / "libraryfolders.vdf"
+    q = chr(34)
+    if vdf.exists():
+        for line in vdf.read_text(errors="ignore").splitlines():
+            if q + "path" + q in line:
+                parts = line.split(q)
+                if len(parts) >= 4:
+                    lp = Path(parts[3]) / "steamapps"
+                    if lp.exists() and lp not in libs:
+                        libs.append(lp)
+    return libs
+
+
+
+def _find_lsfg_dll_path():
+    cfg_file = Path.home() / ".config/lsfg-vk/conf.toml"
+    if cfg_file.exists():
+        for ln in cfg_file.read_text(errors="ignore").splitlines():
+            if ln.strip().startswith("dll ="):
+                parts = ln.split(chr(34))
+                if len(parts) >= 2 and Path(parts[1]).exists():
+                    return parts[1]
+    for lib in _all_steam_libs():
+        for dll_name in ("lsfg-vk.dll", "Lossless.dll"):
+            cand = lib / "common/Lossless Scaling" / dll_name
+            if cand.exists():
+                return str(cand)
+    return ""
+
+def sync_lsfg_vk_config(profiles):
+    cfg_dir = Path.home() / ".config/lsfg-vk"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    cfg_file = cfg_dir / "conf.toml"
+    q = chr(34)
+    dll_path = ""
+    if cfg_file.exists():
+        for ln in cfg_file.read_text(errors="ignore").splitlines():
+            if ln.strip().startswith("dll ="):
+                dll_path = ln.strip()
+                break
+    if not dll_path:
+        for lib in _all_steam_libs():
+            for dll_name in ("lsfg-vk.dll", "Lossless.dll"):
+                cand = lib / "common/Lossless Scaling" / dll_name
+                if cand.exists():
+                    dll_path = "dll = " + q + str(cand) + q
+                    break
+            if dll_path:
+                break
+    lines = ["version = 2", "", "[global]"]
+    if dll_path:
+        lines.append(dll_path)
+    lines.extend(["allow_fp16 = true", ""])
+    g_env = profiles.get("GLOBAL", {}).get("env", {}) if isinstance(profiles.get("GLOBAL"), dict) else {}
+    g_mult = int(g_env.get("LSFG_MULTIPLIER", 0) or 0)
+    if g_mult >= 2:
+        lines.extend([
+            "[[profile]]",
+            "name = " + q + "XMX-Global" + q,
+            "active_in = [" + q + "*" + q + "]",
+            f"multiplier = {g_mult}", ("model = " + q + "3.1" + q if str(g_env.get("LSFG_MODEL", "")) == "3.1" else ""),
+            "flow_scale = 1.00",
+            "performance_mode = false",
+            "pacing = " + q + "vsync" + q,
+            "override_present_mode = true",
+            "preserve_swapchain_image_count = false",
+            ""
+        ])
+    for aid, pdata in profiles.items():
+        if aid == "GLOBAL" or str(aid).startswith("_") or not isinstance(pdata, dict):
+            continue
+        env = pdata.get("env", {})
+        mult = int(env.get("LSFG_MULTIPLIER", g_mult) or 0)
+        if mult >= 2:
+            targets = set()
+            for en in _find_game_exes(aid):
+                stem = en[:-4] if en.lower().endswith(".exe") else en
+                full = f"{stem}.exe"
+                targets.update([full, stem])
+                if len(full) > 15: targets.add(full[:15])
+                if len(stem) > 15: targets.add(stem[:15])
+            if targets:
+                arr = ", ".join(q + t + q for t in sorted(targets))
+                lines.extend([
+                    "[[profile]]",
+                    "name = " + q + f"Game-{aid}" + q,
+                    f"active_in = [{arr}]",
+                    f"multiplier = {mult}", ("model = " + q + "3.1" + q if str(env.get("LSFG_MODEL", g_env.get("LSFG_MODEL", ""))) == "3.1" else ""),
+                    "flow_scale = 1.00",
+                    "performance_mode = false",
+                    "pacing = " + q + "vsync" + q,
+                    "override_present_mode = true",
+                    "preserve_swapchain_image_count = false",
+                    ""
+                ])
+    clean = [ln for i, ln in enumerate(lines) if ln != "" or (i > 0 and lines[i-1] != "")]
+    cfg_file.write_text(chr(10).join(clean) + chr(10))
 
 def inject_proton(profiles):
+    sync_lsfg_vk_config(profiles)
+    import os
+    cur_layers = os.environ.get("VK_LOADER_LAYERS_ENABLE", "VK_LAYER_XESS_xmx:VK_LAYER_MANGOHUD_overlay_x86_64")
+    parts = [x for x in cur_layers.split(":") if x and x not in ("VK_LAYER_LSFGVK_frame_generation", "VK_LAYER_MANGOHUD_overlay_x86_64")]
+    parts.extend(["VK_LAYER_LSFGVK_frame_generation", "VK_LAYER_MANGOHUD_overlay_x86_64"])
+    cur_layers = ":".join(parts)
+    subprocess.run(["systemctl", "--user", "set-environment", f"VK_LOADER_LAYERS_ENABLE={cur_layers}"], check=False)
+    for uvar in ("FSR", "XESS_FG", "LSFGVK_ENV", "LSFGVK_MULTIPLIER", "LSFGVK_MODEL"):
+        if not locals().get(f"active_{uvar.lower()}", True):
+            subprocess.run(["systemctl", "--user", "unset-environment", uvar], check=False)
     mh_dir = Path.home() / ".config/MangoHud"
     mh_dir.mkdir(parents=True, exist_ok=True)
     for old_f in mh_dir.glob("wine-*.conf"):
@@ -190,3 +340,47 @@ def inject_proton(profiles):
         env_d.write_text(chr(10).join(lines_e) + chr(10))
         subprocess.run(["systemctl", "--user", "set-environment", f"MANGOHUD={1 if any_mh else 0}", f"XESS_FG={active_fg}", "VK_LOADER_LAYERS_ENABLE=VK_LAYER_XESS_xmx:VK_LAYER_MANGOHUD_overlay_x86_64"], check=False)
     return len([k for k, v in profiles.items() if k != "GLOBAL" and not str(k).startswith("_") and isinstance(v, dict)])
+
+
+def get_game_maintenance_info(appid):
+    if not appid or appid == "GLOBAL":
+        return {"found": False}
+    shader_bytes = 0
+    shader_dirs = []
+    proton_ver = "Default / Native"
+    for lib in _all_steam_libs():
+        sc = lib / "shadercache" / str(appid)
+        if sc.exists():
+            shader_dirs.append(sc)
+            for f in sc.rglob("*"):
+                if f.is_file():
+                    try:
+                        shader_bytes += f.stat().st_size
+                    except Exception:
+                        pass
+        vf = lib / "compatdata" / str(appid) / "version"
+        if vf.exists():
+            try:
+                proton_ver = vf.read_text(errors="ignore").strip()
+            except Exception:
+                pass
+    return {
+        "found": True,
+        "shader_mb": round(shader_bytes / (1024 * 1024), 1),
+        "shader_dirs": shader_dirs,
+        "proton_ver": proton_ver,
+    }
+
+def clear_game_shader_cache(appid):
+    import shutil
+    info = get_game_maintenance_info(appid)
+    if not info.get("found") or not info.get("shader_dirs"):
+        return False, "Brak pamieci podrecznej shaderow dla tej gry."
+    freed = info["shader_mb"]
+    for sd in info["shader_dirs"]:
+        try:
+            shutil.rmtree(sd)
+            sd.mkdir(parents=True, exist_ok=True)
+        except Exception as e:
+            return False, f"Blad czyszczenia shaderow: {e}"
+    return True, f"Wyczyszczono shadery gry ({freed} MB zwolnione)!"

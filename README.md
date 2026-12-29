@@ -1,4 +1,4 @@
-# XMX Linux Driver Manager (`v0.2.1-alpha`)
+# XMX Linux Driver Manager (`v0.2.2-alpha`)
 
 ![Version](https://shields.io)
 ![Platform](https://shields.io)
@@ -11,7 +11,7 @@ A clean, easy-to-use control panel for **Intel Arc (Alchemist & Battlemage)** gr
 
 > **ℹ️ Good to know:** This app is a simple all-in-one manager that sets up and connects trusted open-source tools made by the Linux gaming community (all credited with links below).
 
-> **⚠️ Alpha Notice (`v0.2.1-alpha`):** Early public alpha release tested on CachyOS (KDE Plasma 6 / Wayland) with Intel Arc Battlemage GPUs.
+> **⚠️ Alpha Notice (`v0.2.2-alpha`):** Early public alpha release tested on CachyOS (KDE Plasma 6 / Wayland) with Intel Arc Battlemage GPUs.
 
 ---
 
