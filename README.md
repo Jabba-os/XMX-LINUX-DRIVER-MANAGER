@@ -100,7 +100,7 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
   - **External `LSFG-VK 4.0` (`lsfg-vk 2.1.0`):** Tested and confirmed working in *Mafia: The Old Country* via the **LSFG-VK & Mako** tab (note: MangoHud currently still displays the pre-LSFG base FPS readout).
 ---
 
-### Cyberpunk 2077 (v2.51, 1080p, Custom Max + Ray Tracing Ultra, Tested on `v0.2.2-alpha`)
+### Cyberpunk 2077 (v2.51, 1080p, Custom Max + Ray Tracing Ultra, Tested on `v0.2.3-alpha`)
 - **Proton Version:** `Proton Experimental` (`--launcher-skip`)
 - **Driver Hook Behavior:** Automatically upgrades built-in `libxess.dll` (`2.0.1.41` -> `2.0.2.68`), `libxess_fg.dll` (`1.1.0.19` -> `1.3.1.78`), and `libxell.dll` (`1.1.0.6` -> `1.3.2.10`).
 
