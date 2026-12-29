@@ -1,10 +1,10 @@
-# Project Roadmap — XMX Linux Driver Manager (`v0.1.0` → `v0.3.0`)
+# Project Roadmap — XMX Linux Driver Manager (`v0.1.0` -> `v0.3.0`)
 
 Comprehensive engineering roadmap covering completed releases, active `v0.2.2-alpha` development, known bug fixes, and planned features leading up to **`v0.3.0`**.
 
 ---
 
-## ✅ Completed Milestones
+## Completed Milestones
 
 ### `v0.1.0-alpha` — Initial Release
 - PyQt6 control hub orchestrating `xess-xmx-linux` (`HHHHanasak1`), `OptiScaler`, `lsfg-vk`, `MangoHud`, and `Mako` OSD.
@@ -17,7 +17,7 @@ Comprehensive engineering roadmap covering completed releases, active `v0.2.2-al
 
 ---
 
-## 🚧 In Progress (`v0.2.2-alpha` — Local Build & QA Testing)
+## In Progress (`v0.2.2-alpha` — Local Build & QA Testing)
 
 - **Browser-Style 4-Tab UI & Live Bilingual (`PL` / `EN`) Switching:**
   - Clean text navigation across **Games & Mods**, **GPU Control & OC**, **System & Diagnostics**, and **Settings**, auto-wrapping `FlowLayout` sub-tabs, manual library refresh (`↻`), and a blurred game-art backdrop.
@@ -33,7 +33,7 @@ Comprehensive engineering roadmap covering completed releases, active `v0.2.2-al
 
 ---
 
-## 🐞 Known Bugs & Stabilization Fixes (Priority Targets)
+## Known Bugs & Stabilization Fixes (Priority Targets)
 
 - [ ] **Post-LSFG MangoHud FPS Counter on Wayland/XWayland:** Fix Vulkan implicit/explicit layer presentation ordering (`VK_LOADER_LAYERS_ENABLE`) so MangoHud reports full multiplied FPS rather than pre-LSFG base FPS when `lsfg-vk 2.1.0` is active.
 - [ ] **Strict Session Environment Cleanup (`FSR=xess` / `XESS_FG`):** Ensure toggling off `FSR=xess` or `XESS_FG` immediately unsets stale variables from `systemd` user sessions without requiring a Steam restart to restore native in-game FSR FG options (e.g., *Mafia: The Old Country*).
@@ -44,7 +44,7 @@ Comprehensive engineering roadmap covering completed releases, active `v0.2.2-al
 
 ---
 
-## 🔮 Planned Milestones (`v0.2.5-alpha` → `v0.3.0`)
+## Planned Milestones (`v0.2.5-alpha` -> `v0.3.0`)
 
 ### `v0.2.5-alpha` — Dynamic Runtime Automation & Advanced Frame Gen
 - [ ] **Background Process Watcher for Auto GPU Profiles:** Automatically detect when a configured game `.exe` (Steam, Heroic, or Lutris) starts, apply its assigned GPU TDP/clock preset (`Performance / OC`), and restore `Balanced / Silent` clocks upon game exit.
