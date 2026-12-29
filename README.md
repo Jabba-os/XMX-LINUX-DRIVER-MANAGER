@@ -97,7 +97,7 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
   - Switching to **Proton Experimental** unlocks **XeSS 3.0 MFG 3x** and boosts the FPS counter to **~74+ FPS (`13.5 ms`)**, **however noticeable micro-stuttering persists** because the game engine forces its own frame pacing path (`XMX_LAYER_PACE=1`) over its built-in UE5 XeSS 3.0.5 libraries.
   - **Best Smoothness:** Disable `XESS=auto` and `XeFG` for this title in XMX Manager and use **in-game `AMD FSR (Native)` + built-in `FSR Frame Generation`** for smooth **~50–60 FPS**(on medium/high) without micro-stutters.
 
-  - **External `LSFG-VK 4.0` (`lsfg-vk 2.1.0`):** Tested and confirmed working smoothly in *Mafia: The Old Country* via the **LSFG-VK & Mako** tab (note: MangoHud currently still displays the pre-LSFG base FPS readout).
+  - **External `LSFG-VK 4.0` (`lsfg-vk 2.1.0`):** Tested and confirmed working in *Mafia: The Old Country* via the **LSFG-VK & Mako** tab (note: MangoHud currently still displays the pre-LSFG base FPS readout).
 ---
 
 ## 🛠️ Tech Stack & Development
