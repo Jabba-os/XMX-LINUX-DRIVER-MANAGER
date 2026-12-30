@@ -117,9 +117,7 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
 
 - **Technical Notes:**
   - In-game **Frame Generation** must be set to **`Intel XeSS Frame Generation`** (keep `FSR=xess` disabled since the game ships native XeSS FG).
-  - **MangoHud Readout:** MangoHud accurately reports multiplied FPS at **`2x`**, while at **`3x` / `4x`** on Wayland (`144 Hz` display) it reflects the pre-compositor base framerate (`72 FPS` cap = half refresh rate).
-
----
+ ---
 
 ### Custom-Patched MangoHud Layer (`libMangoHud_xmx.so`)
 - **What was modified:** Built a dedicated Vulkan overlay library (`src/xmx_app/libMangoHud_xmx.so`, registered as `VK_LAYER_MANGOHUD_overlay_xmx` with trigger `MANGOHUD_XMX=1`) patched in `src/overlay.cpp` (`sw_stats.fps`) to read active frame-generation multipliers directly from `~/.config/lsfg-vk/conf.toml` (`multiplier`) and environment variables (`LSFGVK_MULTIPLIER`, `LSFG_MULTIPLIER`, `XESS_FG >= 3`).
