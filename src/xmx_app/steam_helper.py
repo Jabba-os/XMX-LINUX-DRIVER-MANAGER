@@ -308,6 +308,61 @@ def ensure_patched_mangohud():
     except Exception:
         pass
 
+def _patch_proton_scripts_live():
+    import re
+    nl = chr(10)
+    hook_code = nl.join([
+        "# XMX_LIVE_HOOK_START",
+        "try:",
+        "    import json as _xj, os as _xo",
+        "    from pathlib import Path as _xp",
+        "    _xpf = _xp.home() / '.config/xmx-manager/games_v8.json'",
+        "    if _xpf.exists():",
+        "        _xd = _xj.loads(_xpf.read_text(encoding='utf-8'))",
+        "        _xaid = str(_xo.environ.get('SteamAppId') or _xo.environ.get('STEAM_APP_ID') or '')",
+        "        _xg = _xd.get('GLOBAL', {}).get('env', {}) if isinstance(_xd.get('GLOBAL'), dict) else {}",
+        "        _xc = _xd.get(_xaid, {}).get('env', {}) if (_xaid and isinstance(_xd.get(_xaid), dict)) else {}",
+        "        _xe = {**_xg, **_xc}",
+        "        for _xk in ('XESS', 'XESS_FG', 'FSR', 'XESS_ASYNC'):",
+        "            _xv = str(_xe.get(_xk, '') or '')",
+        "            if _xv and _xv != '0': _xo.environ[_xk] = _xv",
+        "            else: _xo.environ.pop(_xk, None)",
+        "        _xlsfg = int(_xe.get('LSFG_MULTIPLIER', 0) or 0) >= 2",
+        "        _xmh_so = _xp.home() / '.local/share/xmx-manager/libMangoHud_xmx.so'",
+        "        _xmh_layer = 'VK_LAYER_MANGOHUD_overlay_xmx' if _xmh_so.exists() else 'VK_LAYER_MANGOHUD_overlay_x86_64'",
+        "        _xl = ['VK_LAYER_XESS_xmx'] + (['VK_LAYER_LSFGVK_frame_generation'] if _xlsfg else []) + [_xmh_layer]",
+        "        _xo.environ['VK_LOADER_LAYERS_ENABLE'] = ':'.join(_xl)",
+        "        if bool(_xe.get('MANGOHUD', True)):",
+        "            _xo.environ['MANGOHUD_XMX' if _xmh_so.exists() else 'MANGOHUD'] = '1'",
+        "            _xo.environ.pop('MANGOHUD' if _xmh_so.exists() else 'MANGOHUD_XMX', None)",
+        "        else:",
+        "            _xo.environ.pop('MANGOHUD', None); _xo.environ.pop('MANGOHUD_XMX', None)",
+        "except Exception:",
+        "    pass",
+        "# XMX_LIVE_HOOK_END",
+        ""
+    ])
+    roots = [Path.home() / ".local/share/Steam/compatibilitytools.d"]
+    for lib in _all_steam_libs():
+        roots.append(lib / "common")
+    for r in roots:
+        if not r.exists():
+            continue
+        for pscript in r.glob("*/proton"):
+            if not pscript.is_file():
+                continue
+            try:
+                stxt = pscript.read_text(encoding="utf-8", errors="ignore")
+                if "import os" not in stxt and "import sys" not in stxt:
+                    continue
+                stxt = re.sub(r"# XMX_LIVE_HOOK_START.*?# XMX_LIVE_HOOK_END" + nl + "?", "", stxt, flags=re.S)
+                lines = stxt.splitlines(keepends=True)
+                ins_idx = 1 if (lines and lines[0].startswith("#!")) else 0
+                lines.insert(ins_idx, hook_code)
+                pscript.write_text("".join(lines), encoding="utf-8")
+            except Exception:
+                pass
+
 def inject_proton(profiles):
     ensure_patched_mangohud()
     sync_lsfg_vk_config(profiles)
@@ -373,7 +428,6 @@ def inject_proton(profiles):
             lines_e.append("MANGOHUD=1")
         env_d.write_text(chr(10).join(lines_e) + chr(10))
         subprocess.run(["systemctl", "--user", "set-environment", f"MANGOHUD={1 if any_mh else 0}", f"XESS_FG={active_fg}", "VK_LOADER_LAYERS_ENABLE=VK_LAYER_XESS_xmx:VK_LAYER_MANGOHUD_overlay_x86_64"], check=False)
-    return len([k for k, v in profiles.items() if k != "GLOBAL" and not str(k).startswith("_") and isinstance(v, dict)])
 
 
     # Strict session & environment.d cleanup (#4)
@@ -411,6 +465,8 @@ def inject_proton(profiles):
     if _env_d.exists():
         _kept = [ln for ln in _env_d.read_text(errors="ignore").splitlines() if not any(ln.startswith(f"{uv}=") for uv in _to_unset)]
         _env_d.write_text(chr(10).join(_kept) + (chr(10) if _kept else ""))
+    _patch_proton_scripts_live()
+    return len([k for k, v in profiles.items() if k != "GLOBAL" and not str(k).startswith("_") and isinstance(v, dict)])
 
 def get_game_maintenance_info(appid):
     if not appid or appid == "GLOBAL":
