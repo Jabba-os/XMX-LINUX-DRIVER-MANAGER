@@ -1,5 +1,29 @@
 # Changelog
 
+## [v0.2.3-alpha] — 2026-12-30
+
+## What's New & Fixed in `v0.2.3-alpha`
+
+- **Bundled Custom-Patched MangoHud Layer (`libMangoHud_xmx.so` / `MANGOHUD_XMX=1`) (`#1`):** Ships a prebuilt XMX-patched MangoHud Vulkan layer (`VK_LAYER_MANGOHUD_overlay_xmx`) directly inside the package and `.AppImage`, automatically deployed on launch to display true post-frame-generation FPS (e.g., `136–144 FPS` instead of pre-FG `36 FPS`) for `LSFG-VK` and `XeFG 3x/4x` without overlapping the system MangoHud layer.
+- **Strict Session Environment Cleanup (`#4`):** Toggling off `FSR=xess`, `XESS_FG`, `XESS_ASYNC`, or `LSFG-VK` immediately removes those variables from both `systemd --user` and `~/.config/environment.d/50-xess-xmx.conf` on **Apply**, restoring native in-game FSR Frame Generation options.
+- **UE5 & LSFG-VK Conflict Guardrails (`#3`):** Enabling `LSFG-VK` automatically disables conflicting `XESS_FG` for the active game profile, while toggling on `XESS_ASYNC=1` logs an inline warning for Unreal Engine 5 titles shipping native `libxell.dll`.
+- **Optional Steam Launch Options Copy Dialog (`#7`):** Hidden the Steam Launch Options copy modal by default (since variables are injected automatically via `systemd` / `environment.d`) and added an opt-in checkbox in **Settings** (`Show Steam Launch Options Copy Dialog`).
+- **Exact Per-Game Proton Version Detection & UE5 MangoHud Profiles:** Reads the exact per-game compatibility tool and build number from Steam's `CompatToolMapping` (e.g., `Proton 10.0 (10.0-4)`) instead of stale prefix files, and auto-generates `wine-<game>-Win64-Shipping.conf` configs for UE5 titles.
+- **UI Log Deduplication & Tray Close Fix (`#2`):** Deduplicated repeated Steam library refresh messages in the bottom log panel and fixed `closeEvent` so unchecking *Minimize to System Tray on close* cleanly exits the application.
+
+---
+
+## Known Bugs & Limitations
+
+- **Auto GPU Profile Watcher:** The per-game `Auto GPU Preset` UI selector is present, while the background process watcher applying presets automatically on `.exe` launch is scheduled for `v0.2.5-alpha` (`#5`).
+- **Real-Time Telemetry Graphs:** Live GPU/frametime history charts are scheduled for `v0.3.0` (`#6`).
+
+---
+
+> **Testing Note:** Tested on **CachyOS (KDE Plasma 6 / Wayland)** with **AMD Ryzen 7 5800X + Intel Arc B570**. Other Linux distributions (`install.sh` supports `pacman`, `dnf`, `apt-get`, `zypper`) and Intel Arc models are supported in code — feedback and bug reports are welcome!
+
+---
+
 ## [v0.2.2-alpha] — 2026-12-29
 
 ### Added
