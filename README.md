@@ -120,6 +120,12 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
 
 ---
 
+### Custom-Patched MangoHud Layer (`libMangoHud_xmx.so`)
+- **What was modified:** Built a dedicated Vulkan overlay library (`src/xmx_app/libMangoHud_xmx.so`, registered as `VK_LAYER_MANGOHUD_overlay_xmx` with trigger `MANGOHUD_XMX=1`) patched in `src/overlay.cpp` (`sw_stats.fps`) to read active frame-generation multipliers directly from `~/.config/lsfg-vk/conf.toml` (`multiplier`) and environment variables (`LSFGVK_MULTIPLIER`, `LSFG_MULTIPLIER`, `XESS_FG >= 3`).
+- **Why it is needed:** Upstream `MangoHud` counts `vkQueuePresentKHR` calls before `VK_LAYER_LSFGVK_frame_generation` and `VK_LAYER_XESS_xmx` (`3x`/`4x`) present interpolated frames to the Wayland/XWayland compositor (e.g., showing `36 FPS` instead of `144 FPS` at `4x` on a `144 Hz` display). Using a dedicated `MANGOHUD_XMX=1` trigger also prevents the system `MangoHud` layer from overlapping the patched overlay.
+
+---
+
 ## 🛠️ Tech Stack & Development
 
 - **Language & GUI:** Python 3, PyQt6 (custom Liquid Glass QSS theme), Pillow
