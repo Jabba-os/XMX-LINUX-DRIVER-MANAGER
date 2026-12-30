@@ -18,7 +18,7 @@ else
 fi
 mkdir -p "$HOME/bin/xmx_app" "$HOME/.local/share/applications" "$HOME/.config/xmx-manager"
 cp src/xmx-manager.py "$HOME/bin/xmx-manager.py"
-cp src/xmx_app/*.py "$HOME/bin/xmx_app/"
+cp src/xmx_app/*.py src/xmx_app/*.so 2>/dev/null || cp src/xmx_app/*.py "$HOME/bin/xmx_app/"
 chmod +x "$HOME/bin/xmx-manager.py"
 printf "[Desktop Entry]
 Type=Application

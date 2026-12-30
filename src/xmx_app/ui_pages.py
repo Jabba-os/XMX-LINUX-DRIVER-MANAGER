@@ -146,6 +146,8 @@ def build_settings_page(win):
     cb_close.setChecked(bool(st.get("close_to_tray", True))); cb_close.setStyleSheet("color: #E2E8F0; font-size: 12px;")
     cb_upd = QCheckBox("Sprawdzaj aktualizacje sterownika XMX i aplikacji przy starcie PC" if pl else "Check for XMX driver & app updates on PC startup")
     cb_upd.setChecked(bool(st.get("auto_check_upd", True))); cb_upd.setStyleSheet("color: #E2E8F0; font-size: 12px;")
+    cb_ld = QCheckBox("Pokaż okno kopiowania Launch Options dla Steam" if pl else "Show Steam Launch Options Copy Dialog")
+    cb_ld.setChecked(bool(st.get("show_launch_dialog", False))); cb_ld.setStyleSheet("color: #E2E8F0; font-size: 12px;")
 
     def _write_auto():
         auto_f.parent.mkdir(parents=True, exist_ok=True)
@@ -160,9 +162,10 @@ def build_settings_page(win):
 
     cb_auto.toggled.connect(lambda _: _write_auto())
     cb_min.toggled.connect(lambda on: (save_app_settings({**load_app_settings(), "start_min": bool(on)}), _write_auto() if cb_auto.isChecked() else None))
+    cb_ld.toggled.connect(lambda on: save_app_settings({**load_app_settings(), "show_launch_dialog": bool(on)}))
     cb_close.toggled.connect(lambda on: (save_app_settings({**load_app_settings(), "close_to_tray": bool(on)}), setattr(win, "close_to_tray", bool(on))))
     cb_upd.toggled.connect(lambda on: save_app_settings({**load_app_settings(), "auto_check_upd": bool(on)}))
-    v1.addWidget(cb_auto); v1.addWidget(cb_min); v1.addWidget(cb_close); v1.addWidget(cb_upd)
+    v1.addWidget(cb_auto); v1.addWidget(cb_min); v1.addWidget(cb_close); v1.addWidget(cb_upd); v1.addWidget(cb_ld)
 
     cb_pause = QCheckBox("Wstrzymuj odswiezanie telemetrii GPU po zminimalizowaniu okna" if pl else "Pause GPU telemetry polling when minimized")
     cb_pause.setChecked(bool(st.get("pause_min", True))); cb_pause.setStyleSheet("color: #E2E8F0; font-size: 12px;")

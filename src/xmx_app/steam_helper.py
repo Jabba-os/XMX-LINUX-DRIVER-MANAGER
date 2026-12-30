@@ -277,12 +277,46 @@ def sync_lsfg_vk_config(profiles):
     clean = [ln for i, ln in enumerate(lines) if ln != "" or (i > 0 and lines[i-1] != "")]
     cfg_file.write_text(chr(10).join(clean) + chr(10))
 
+def ensure_patched_mangohud():
+    try:
+        import json, shutil
+        bundled = Path(__file__).resolve().parent / "libMangoHud_xmx.so"
+        dst_dir = Path.home() / ".local/share/xmx-manager"
+        dst_so = dst_dir / "libMangoHud_xmx.so"
+        if bundled.exists():
+            dst_dir.mkdir(parents=True, exist_ok=True)
+            if not dst_so.exists() or dst_so.stat().st_size != bundled.stat().st_size:
+                shutil.copy2(bundled, dst_so)
+        if dst_so.exists():
+            layer_dir = Path.home() / ".local/share/vulkan/implicit_layer.d"
+            layer_dir.mkdir(parents=True, exist_ok=True)
+            mf = layer_dir / "MangoHud.xmx.json"
+            manifest = {
+                "file_format_version": "1.0.0",
+                "layer": {
+                    "name": "VK_LAYER_MANGOHUD_overlay_xmx",
+                    "type": "GLOBAL",
+                    "library_path": str(dst_so),
+                    "api_version": "1.3.0",
+                    "implementation_version": "1",
+                    "description": "XMX-Patched MangoHud Vulkan Overlay (LSFG-VK & XeFG 3x/4x Post-FG FPS)",
+                    "enable_environment": {"MANGOHUD_XMX": "1"},
+                    "disable_environment": {"DISABLE_MANGOHUD": "1"}
+                }
+            }
+            mf.write_text(json.dumps(manifest, indent=2) + chr(10))
+    except Exception:
+        pass
+
 def inject_proton(profiles):
+    ensure_patched_mangohud()
     sync_lsfg_vk_config(profiles)
     import os
     cur_layers = os.environ.get("VK_LOADER_LAYERS_ENABLE", "VK_LAYER_XESS_xmx:VK_LAYER_MANGOHUD_overlay_x86_64")
-    parts = [x for x in cur_layers.split(":") if x and x not in ("VK_LAYER_LSFGVK_frame_generation", "VK_LAYER_MANGOHUD_overlay_x86_64")]
-    parts.extend(["VK_LAYER_LSFGVK_frame_generation", "VK_LAYER_MANGOHUD_overlay_x86_64"])
+    parts = [x for x in cur_layers.split(":") if x and x not in ("VK_LAYER_LSFGVK_frame_generation", ("VK_LAYER_MANGOHUD_overlay_xmx" if (Path.home() / ".local/share/xmx-manager/libMangoHud_xmx.so").exists() else "VK_LAYER_MANGOHUD_overlay_x86_64"))]
+    if locals().get("active_lsfg") or int((profiles.get(str(profiles.get("_active_game", "GLOBAL")), {}).get("env", {}).get("LSFG_MULTIPLIER") or profiles.get("GLOBAL", {}).get("env", {}).get("LSFG_MULTIPLIER") or 0)) >= 2:
+        parts.append("VK_LAYER_LSFGVK_frame_generation")
+    parts.append(("VK_LAYER_MANGOHUD_overlay_xmx" if (Path.home() / ".local/share/xmx-manager/libMangoHud_xmx.so").exists() else "VK_LAYER_MANGOHUD_overlay_x86_64"))
     cur_layers = ":".join(parts)
     subprocess.run(["systemctl", "--user", "set-environment", f"VK_LOADER_LAYERS_ENABLE={cur_layers}"], check=False)
     for uvar in ("FSR", "XESS_FG", "LSFGVK_ENV", "LSFGVK_MULTIPLIER", "LSFGVK_MODEL"):
@@ -342,6 +376,42 @@ def inject_proton(profiles):
     return len([k for k, v in profiles.items() if k != "GLOBAL" and not str(k).startswith("_") and isinstance(v, dict)])
 
 
+    # Strict session & environment.d cleanup (#4)
+    _g = profiles.get("GLOBAL", {}).get("env", {}) if isinstance(profiles.get("GLOBAL"), dict) else {}
+    _sel_id = str(profiles.get("_active_game", "GLOBAL"))
+    _cur = profiles.get(_sel_id, {}).get("env", {}) if isinstance(profiles.get(_sel_id), dict) else {}
+    _eff = {**_g, **_cur}
+    _managed_vars = ("XESS", "XESS_FG", "FSR", "XESS_ASYNC", "LSFGVK_ENV", "LSFGVK_MULTIPLIER", "LSFGVK_MODEL", "LSFGVK_DLL_PATH")
+    _to_unset = []
+    for _vk in _managed_vars:
+        if _vk == "LSFGVK_ENV":
+            _val = "1" if int(_eff.get("LSFG_MULTIPLIER", 0) or 0) >= 2 else ""
+        elif _vk == "LSFGVK_MULTIPLIER":
+            _val = str(_eff.get("LSFG_MULTIPLIER", "")) if int(_eff.get("LSFG_MULTIPLIER", 0) or 0) >= 2 else ""
+        elif _vk == "LSFGVK_MODEL":
+            _val = "3.1" if (int(_eff.get("LSFG_MULTIPLIER", 0) or 0) >= 2 and str(_eff.get("LSFG_MODEL", "")) == "3.1") else ""
+        elif _vk == "LSFGVK_DLL_PATH":
+            _val = _find_lsfg_dll_path() if int(_eff.get("LSFG_MULTIPLIER", 0) or 0) >= 2 else ""
+        else:
+            _val = str(_eff.get(_vk, "") or "")
+        if _val and _val != "0":
+            subprocess.run(["systemctl", "--user", "set-environment", f"{_vk}={_val}"], check=False)
+        else:
+            _to_unset.append(_vk)
+    _mh_on = bool(_eff.get("MANGOHUD", True))
+    if _mh_on:
+        _mh_var = "MANGOHUD_XMX" if (Path.home() / ".local/share/xmx-manager/libMangoHud_xmx.so").exists() else "MANGOHUD"
+        subprocess.run(["systemctl", "--user", "set-environment", f"{_mh_var}=1"], check=False)
+        subprocess.run(["systemctl", "--user", "unset-environment", "MANGOHUD" if _mh_var == "MANGOHUD_XMX" else "MANGOHUD_XMX"], check=False)
+    else:
+        _to_unset.extend(["MANGOHUD", "MANGOHUD_XMX"])
+    if _to_unset:
+        subprocess.run(["systemctl", "--user", "unset-environment", *_to_unset], check=False)
+    _env_d = Path.home() / ".config/environment.d/50-xess-xmx.conf"
+    if _env_d.exists():
+        _kept = [ln for ln in _env_d.read_text(errors="ignore").splitlines() if not any(ln.startswith(f"{uv}=") for uv in _to_unset)]
+        _env_d.write_text(chr(10).join(_kept) + (chr(10) if _kept else ""))
+
 def get_game_maintenance_info(appid):
     if not appid or appid == "GLOBAL":
         return {"found": False}
@@ -384,3 +454,60 @@ def clear_game_shader_cache(appid):
         except Exception as e:
             return False, f"Blad czyszczenia shaderow: {e}"
     return True, f"Wyczyszczono shadery gry ({freed} MB zwolnione)!"
+
+
+def get_game_proton_info(appid):
+    aid = str(appid)
+    cvdf = Path.home() / ".local/share/Steam/config/config.vdf"
+    if cvdf.exists():
+        try:
+            import re
+            q = chr(34)
+            ctext = cvdf.read_text(errors="ignore")
+            m_map = re.search(q + "CompatToolMapping" + q + r"\s*\{", ctext)
+            if m_map:
+                sub = ctext[m_map.end():]
+                m_app = re.search(q + re.escape(aid) + q + r"\s*\{([^}]*)\}", sub)
+                if not m_app:
+                    m_app = re.search(q + "0" + q + r"\s*\{([^}]*)\}", sub)
+                if m_app:
+                    m_name = re.search(q + "name" + q + r"\s*" + q + r"([^" + q + r"]+)" + q, m_app.group(1))
+                    if m_name and m_name.group(1).strip():
+                        raw = m_name.group(1).strip()
+                        folder_map = {
+                            "proton_experimental": "Proton - Experimental",
+                            "proton_hotfix": "Proton Hotfix",
+                            "proton_10": "Proton 10.0",
+                            "proton_9": "Proton 9.0",
+                            "proton_8": "Proton 8.0",
+                        }
+                        nice = {
+                            "proton_experimental": "Proton Experimental",
+                            "proton_hotfix": "Proton Hotfix",
+                            "proton_10": "Proton 10.0",
+                            "proton_9": "Proton 9.0",
+                            "proton_8": "Proton 8.0",
+                        }.get(raw, raw)
+                        # Sprawdz dokladny numer buildu w pliku version zainstalowanego narzedzia
+                        tdir = folder_map.get(raw, raw)
+                        for lib in _all_steam_libs():
+                            vf = lib / "common" / tdir / "version"
+                            if vf.exists():
+                                parts = vf.read_text(errors="ignore").strip().split()
+                                if len(parts) >= 2:
+                                    return f"{nice} ({parts[1]})"
+                        ct_vf = Path.home() / ".local/share/Steam/compatibilitytools.d" / raw / "version"
+                        if ct_vf.exists():
+                            parts = ct_vf.read_text(errors="ignore").strip().split()
+                            if len(parts) >= 2:
+                                return f"{nice} ({parts[1]})"
+                        return nice
+        except Exception:
+            pass
+    for lib in _all_steam_libs():
+        vf = lib / "compatdata" / aid / "version"
+        if vf.exists():
+            v = vf.read_text(errors="ignore").strip()
+            if v:
+                return v
+    return "Default / Native"

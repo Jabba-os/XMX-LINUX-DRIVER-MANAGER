@@ -20,7 +20,7 @@ from arc_options import TWEAKS_GROUPS, PREDEFINED_ARGS
 from i18n import tr as _tr, tr_text as _trt
 from ui_pages import build_gpu_page, build_settings_page, build_sys_page, load_app_settings
 from addons_manager import detect_game_optiscaler, inject_optiscaler_to_game, install_lsfg_vk, install_optiscaler, lsfg_status, optiscaler_status, remove_optiscaler_from_game
-from steam_helper import clear_game_shader_cache, get_game_maintenance_info, scan_games, inject_proton, build_launch_string, detect_intel_gpu, get_steam_state_hash, read_intel_telemetry, clear_shader_cache, send_mako_osd
+from steam_helper import get_game_proton_info, clear_game_shader_cache, get_game_maintenance_info, scan_games, inject_proton, build_launch_string, detect_intel_gpu, get_steam_state_hash, read_intel_telemetry, clear_shader_cache, send_mako_osd
 from updater import get_local_ver, fetch_latest, run_install, run_uninstall, find_latest_log, install_optiscaler_to_game, remove_optiscaler_from_game
 
 CFG_FILE = Path.home() / ".config/xmx-manager/games_v8.json"
@@ -362,7 +362,7 @@ class HubWindow(QMainWindow):
         h = get_steam_state_hash()
         if h != self.last_hash:
             first = (self.last_hash == ""); self.last_hash = h; self._rebuild_games()
-            if not first: inject_proton(self.profiles); self.sig.log.emit("Zaktualizowano listę gier Steam.")
+            if not first: self.profiles["_active_game"] = self.sel; inject_proton(self.profiles)
 
     def _round_pix(self, path, w, h, r=8):
         ck = (str(path), w, h, r)
@@ -416,13 +416,19 @@ class HubWindow(QMainWindow):
 
     def _persist(self):
         CFG_FILE.parent.mkdir(parents=True, exist_ok=True); CFG_FILE.write_text(json.dumps(self.profiles, indent=2))
-        inject_proton(self.profiles); self.sig.log.emit(f"Zapisano profil ({self.sel}) -> kliknij 'Zastosuj / Launch Options', aby skopiować dla Steam.")
+        self.profiles["_active_game"] = self.sel; inject_proton(self.profiles); self.sig.log.emit(f"Zapisano profil ({self.sel}) -> kliknij 'Zastosuj / Launch Options', aby skopiować dla Steam.")
 
     def _cur_prof(self):
         if self.sel != "GLOBAL" and self.sel in self.profiles: return self.profiles[self.sel], True
         return self.profiles.get("GLOBAL", {"env": {}, "args": []}), (self.sel == "GLOBAL")
 
     def _set_env(self, k, val, on):
+        if k == "XESS_ASYNC" and str(val) == "1" and on:
+            self.sig.log.emit("Uwaga (UE5): XESS_ASYNC=1 może wywołać błąd Wine C++ Runtime w grach z natywnym libxell.dll." if self.lang == "pl" else "Warning (UE5): XESS_ASYNC=1 may cause Wine C++ Runtime crashes in games shipping native libxell.dll.")
+        elif k == "LSFG_MULTIPLIER" and on and str(val):
+            p_cur = self.profiles.setdefault(self.sel, {"env": {}})
+            if p_cur.get("env", {}).get("XESS_FG"):
+                p_cur["env"].pop("XESS_FG", None)
         if self.sel != "GLOBAL" and self.sel not in self.profiles: return
         p = self.profiles.setdefault(self.sel, {"env": {}, "args": []})
         if on: p["env"][k] = str(val)
@@ -513,8 +519,8 @@ class HubWindow(QMainWindow):
             req2 = urllib.request.Request("https://https://github.com/repos/Jabba-os/XMX-LINUX-DRIVER-MANAGER/releases/latest", headers={"User-Agent": "Linux-XMX-Manager"})
             with urllib.request.urlopen(req2, timeout=12) as r2:
                 latest_app = json.loads(r2.read().decode()).get("tag_name", "")
-            cur_app = "v0.2.2-alpha"
-            if latest_app and latest_app not in (cur_app, "v0.2.2-alpha"):
+            cur_app = "v0.2.3-alpha"
+            if latest_app and latest_app not in (cur_app, "v0.2.3-alpha"):
                 alerts.append(f"Aplikacja: {latest_app} (masz: {cur_app})" if self.lang == "pl" else f"App: {latest_app} (installed: {cur_app})")
 
             if alerts:
@@ -553,6 +559,15 @@ class HubWindow(QMainWindow):
             self._wake_from_tray()
 
     def closeEvent(self, ev):
+        if not load_app_settings().get("close_to_tray", True):
+            try:
+                if getattr(self, "timer", None): self.timer.stop()
+                if getattr(self, "tray", None): self.tray.hide()
+            except Exception:
+                pass
+            event.accept()
+            QApplication.quit()
+            return
         if getattr(self, "close_to_tray", True) and getattr(self, "tray", None):
             ev.ignore()
             self.hide()
@@ -710,7 +725,7 @@ class HubWindow(QMainWindow):
             sl = QFrame(); sl.setObjectName("GlassTile"); sll = QVBoxLayout(sl); sll.setContentsMargins(14, 10, 14, 10)
             lm = QLabel(f"{_tr(self.lang, 'lsfg_mult')}: {env.get('LSFG_MULTIPLIER', 2)}x FPS"); sll.addWidget(lm)
             sm = QSlider(Qt.Orientation.Horizontal); sm.setRange(2, 4); sm.setValue(int(env.get("LSFG_MULTIPLIER", 2)))
-            sm.valueChanged.connect(lambda x: (lm.setText(f"{_tr(self.lang, 'lsfg_mult')}: {x}x FPS"), self._set_env("LSFG_MULTIPLIER", x, True))); sll.addWidget(sm); self.c_lay.addWidget(sl)
+            sm.valueChanged.connect(lambda x: (lm.setText(f"{_tr(self.lang, 'lsfg_mult')}: {x}x FPS"), self._set_env("LSFG_MULTIPLIER", x, True), self._set_env("XESS_FG", "", True), self.sig.log.emit("Wyłączono XeSS FG (konflikt z LSFG-VK)." if self.lang == "pl" else "Disabled XeSS FG (conflicts with LSFG-VK)."))); sll.addWidget(sm); self.c_lay.addWidget(sl)
             for k, v, t, d in [("LSFG_PERF_MODE","1","Performance Mode","Lżejszy model przepływu optycznego"),("LSFG_HDR","1","HDR Support","Poprawne mapowanie kolorów w HDR"),("MAKO_OSD","1","Powiadomienie Mako OSD przy starcie","Dymek z aktywnymi warstwami po odpaleniu gry")]:
                 self._add_tile(k, v, t, d, env, en)
         elif self.active_tab == "TWEAKS":
@@ -719,7 +734,7 @@ class HubWindow(QMainWindow):
                 if mi.get("found"):
                     mc = QFrame(); mc.setObjectName("GlassTile")
                     mhl = QHBoxLayout(mc); mhl.setContentsMargins(14, 10, 14, 10); mhl.setSpacing(10)
-                    mlbl = QLabel(f"Proton: {mi['proton_ver']}   |   Shader Cache: {mi['shader_mb']} MB")
+                    mi['proton_ver'] = get_game_proton_info(self.sel); mlbl = QLabel(f"Proton: {mi['proton_ver']}   |   Shader Cache: {mi['shader_mb']} MB")
                     mlbl.setStyleSheet("color: #38BDF8; font-weight: 700; font-size: 12px;")
                     bm_clr = QPushButton("Wyczysc shadery gry" if self.lang == "pl" else "Clear Shader Cache")
                     bm_clr.setObjectName("GlassBtn"); bm_clr.setMinimumHeight(28)
@@ -818,6 +833,9 @@ class HubWindow(QMainWindow):
         self._persist()
         cmd = f"{Path.home()}/bin/xmx-run %command%"
         QApplication.clipboard().setText(cmd)
+        if not load_app_settings().get("show_launch_dialog", False):
+            self.sig.log.emit("✓ Zastosowano profil (okno Launch Options ukryte — możesz je włączyć w Ustawieniach)." if self.lang == "pl" else "✓ Profile applied (Launch Options dialog hidden — enable it in Settings).")
+            return
         dlg = QDialog(self)
         dlg.setWindowTitle("Dynamic Steam Wrapper (xmx-run)")
         dlg.setFixedSize(560, 235)
@@ -861,7 +879,7 @@ class HubWindow(QMainWindow):
         if not self.drawer_open: self._toggle_drawer()
         self.btn_up.setEnabled(False)
         threading.Thread(target=lambda: (run_install(self.tag, self.url, self.sig.log.emit), self.sig.done_install.emit()), daemon=True).start()
-    def _on_install_done(self): inject_proton(self.profiles); self.btn_up.setEnabled(True); self.btn_un.setEnabled(True); threading.Thread(target=self._fetch_gh, args=(True,), daemon=True).start()
+    def _on_install_done(self): self.profiles["_active_game"] = self.sel; inject_proton(self.profiles); self.btn_up.setEnabled(True); self.btn_un.setEnabled(True); threading.Thread(target=self._fetch_gh, args=(True,), daemon=True).start()
     def _check_log(self):
         if not self.drawer_open: self._toggle_drawer()
         lf = find_latest_log()
