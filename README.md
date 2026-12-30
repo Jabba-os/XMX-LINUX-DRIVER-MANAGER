@@ -110,9 +110,10 @@ Launch **Linux XMX Manager** from your application menu or run `~/bin/xmx-manage
 | Configuration (1080p, Max + RT Ultra) | Avg FPS | Min / Max FPS | Notes |
 | :--- | :---: | :---: | :--- |
 | **Native 1080p (No Upscaler / No FG)** | `20.65 FPS` | `15.78` / `29.00` | Built-in benchmark (`64.54s`, `1333` frames) |
-| **Intel XeSS 2.0 (`Quality`) — No FG** | `Crash` | — | Engine `flatlined` crash on RT Ultra without FG |
-| **Intel XeSS 2.0 (`Quality`) + `XeFG 2x`** | `47.33 FPS` | `32.88` / `61.84` | Built-in benchmark (`64.39s`, `3048` frames) |
-| **Intel XeSS 2.0 (`Auto`) + `XeFG 3x`** | `~55–60 FPS`* | — | *Likely inaccurate due to MangoHud FPS readout bug at `3x`/`4x` (`50 FPS` cap recommended) |
+| **Intel XeSS 2.0 (`Auto`) — No FG** | `Crash` | — | Engine `flatlined` crash on RT Ultra without FG |
+| **Intel XeSS 2.0 (`Auto`) + `XeFG 2x`** | `140-150 FPS while driving around around 120 recommended for smooth gameplay on highest settings` | - | gameplay heywood |
+| **Intel XeSS 2.0 (`Auto`) + `XeFG 3x`** | `~ most of time 160-170 up to 200 FPS driving around with car around 140 FPS most recommended with 144hz monitor` | — | gameplay heywood |
+| **Intel XeSS 2.0 (`Auto`) + `XeFG 4x`** | `~200 FPS but not recommended game slows down alot` | — | gameplay heywood |
 
 - **Technical Notes:**
   - In-game **Frame Generation** must be set to **`Intel XeSS Frame Generation`** (keep `FSR=xess` disabled since the game ships native XeSS FG).
