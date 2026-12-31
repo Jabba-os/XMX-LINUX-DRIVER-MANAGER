@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import sys as _xs; from pathlib import Path as _xp; _xs.path.insert(0, str(_xp(__file__).resolve().parent / "xmx_app"))
+from gpu_watcher import AutoGpuWatcher, PRESET_LABELS, apply_named_gpu_preset
 import gc
 from PyQt6.QtGui import QPixmapCache
 import os
@@ -177,6 +179,10 @@ class GameBackdropPanel(QFrame):
 class HubWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.gpu_watcher = AutoGpuWatcher()
+        self.gpu_watch_timer = QTimer(self)
+        self.gpu_watch_timer.timeout.connect(self._poll_auto_gpu)
+        self.gpu_watch_timer.start(3000)
         self.setWindowTitle("Linux XMX Manager"); self.resize(1280, 820); self.setMinimumSize(1020, 680)
         self.profiles = json.loads(CFG_FILE.read_text()) if CFG_FILE.exists() else {"GLOBAL": {"env": {"XESS": "auto"}, "args": []}}
         self.games, self.sel, self.active_tab, self.last_hash, self._pix_cache = [], "GLOBAL", "UPSCALERS", "", {}
@@ -519,8 +525,8 @@ class HubWindow(QMainWindow):
             req2 = urllib.request.Request("https://https://github.com/repos/Jabba-os/XMX-LINUX-DRIVER-MANAGER/releases/latest", headers={"User-Agent": "Linux-XMX-Manager"})
             with urllib.request.urlopen(req2, timeout=12) as r2:
                 latest_app = json.loads(r2.read().decode()).get("tag_name", "")
-            cur_app = "v0.2.3-alpha"
-            if latest_app and latest_app not in (cur_app, "v0.2.3-alpha"):
+            cur_app = "v0.2.4-alpha"
+            if latest_app and latest_app not in (cur_app, "v0.2.4-alpha"):
                 alerts.append(f"Aplikacja: {latest_app} (masz: {cur_app})" if self.lang == "pl" else f"App: {latest_app} (installed: {cur_app})")
 
             if alerts:
@@ -530,6 +536,29 @@ class HubWindow(QMainWindow):
                     QTimer.singleShot(0, lambda m=msg: self.tray.showMessage("Linux XMX Manager — Update", m, QSystemTrayIcon.MessageIcon.Information, 7000))
         except Exception:
             pass
+
+    def _reset_current_game_profile(self):
+        old_name = "GLOBAL" if self.sel == "GLOBAL" else self.profiles.get(self.sel, {}).get("name", self.sel)
+        self.profiles[self.sel] = {"env": {}} if self.sel == "GLOBAL" else {"name": old_name, "env": {}}
+        self.profiles["_active_game"] = self.sel
+        save_profiles(self.profiles)
+        inject_proton(self.profiles)
+        self.sig.log.emit(f"Zresetowano profil gry: {old_name}" if self.lang == "pl" else f"Reset game profile: {old_name}")
+        self._render_tab()
+
+    def _poll_auto_gpu(self):
+        try:
+            res = self.gpu_watcher.tick(self.profiles)
+            if not res: return
+            li = 0 if self.lang == "pl" else 1
+            pt = PRESET_LABELS.get(res["preset"], (res["preset"], res["preset"]))[li]
+            note = f"Auto-GPU: {res['name']} -> {pt}" if res["event"] == "activated" else (f"Auto-GPU: {res['prev_name']} zamknięte -> {pt}" if self.lang == "pl" else f"Auto-GPU: {res['prev_name']} exited -> {pt}")
+            self.sig.log.emit(note)
+            if getattr(self, "auto_gpu_status_lbl", None): self.auto_gpu_status_lbl.setText(note)
+            if getattr(self, "tray", None):
+                self.tray.setToolTip(f"Linux XMX Manager — {note}")
+                if load_app_settings().get("auto_gpu_notify", True): self.tray.showMessage("Linux XMX Manager — Auto-GPU", note, QSystemTrayIcon.MessageIcon.Information, 3000)
+        except Exception: pass
 
     def _tray_gpu_preset(self, mode):
         from gpu_tuner import get_gpu_specs, apply_gpu_tuning, GPU_CFG
@@ -729,6 +758,38 @@ class HubWindow(QMainWindow):
             for k, v, t, d in [("LSFG_PERF_MODE","1","Performance Mode","Lżejszy model przepływu optycznego"),("LSFG_HDR","1","HDR Support","Poprawne mapowanie kolorów w HDR"),("MAKO_OSD","1","Powiadomienie Mako OSD przy starcie","Dymek z aktywnymi warstwami po odpaleniu gry")]:
                 self._add_tile(k, v, t, d, env, en)
         elif self.active_tab == "TWEAKS":
+            ag_card = QFrame(); ag_card.setObjectName("GlassTile")
+            ag_v = QVBoxLayout(ag_card); ag_v.setContentsMargins(14, 10, 14, 10); ag_v.setSpacing(6)
+            ag_top = QHBoxLayout()
+            ag_lbl = QLabel("Profil Auto-GPU dla gry (taktowanie po uruchomieniu .exe):" if self.lang == "pl" else "Per-Game Auto-GPU Profile (auto-applies on game .exe launch):")
+            ag_lbl.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;")
+            ag_cb = QComboBox(); ag_cb.setMinimumWidth(210)
+            li = 0 if self.lang == "pl" else 1
+            modes = ["", "eco", "bal", "oc"]
+            for mc_code in modes: ag_cb.addItem(PRESET_LABELS[mc_code][li], mc_code)
+            cur_gp = str(self.profiles.get(self.sel, {}).get("gpu_preset", "") or "")
+            ag_cb.setCurrentIndex(modes.index(cur_gp) if cur_gp in modes else 0)
+            def _on_gp_change(idx_c):
+                vm = ag_cb.itemData(idx_c)
+                po = self.profiles.setdefault(self.sel, {"env": {}})
+                if vm: po["gpu_preset"] = vm
+                else: po.pop("gpu_preset", None)
+                self.profiles["_active_game"] = self.sel; save_profiles(self.profiles)
+                self.sig.log.emit(f"Auto-GPU [{self.sel}]: {PRESET_LABELS.get(vm, ('', ''))[li]}")
+            ag_cb.currentIndexChanged.connect(_on_gp_change)
+            ag_top.addWidget(ag_lbl); ag_top.addStretch(); ag_top.addWidget(ag_cb)
+            ag_v.addLayout(ag_top)
+            st_txt = f"Auto-GPU: {self.gpu_watcher.active_game_name} -> {PRESET_LABELS.get(self.gpu_watcher.active_preset, ('', ''))[li]}" if getattr(self, "gpu_watcher", None) and self.gpu_watcher.active_appid else ("Auto-GPU: Oczekiwanie na grę (Standby)" if self.lang == "pl" else "Auto-GPU: Standby (watching game processes)")
+            self.auto_gpu_status_lbl = QLabel(st_txt)
+            self.auto_gpu_status_lbl.setStyleSheet("color: #10B981; font-size: 11px; font-weight: 600;")
+            ag_bot = QHBoxLayout()
+            ag_bot.addWidget(self.auto_gpu_status_lbl); ag_bot.addStretch()
+            self.reset_profile_btn = QPushButton(("Resetuj profil GLOBAL" if self.sel == "GLOBAL" else "Resetuj profil gry") if self.lang == "pl" else ("Reset GLOBAL Profile" if self.sel == "GLOBAL" else "Reset Game Profile"))
+            self.reset_profile_btn.setObjectName("GlassBtn"); self.reset_profile_btn.setMinimumHeight(28)
+            self.reset_profile_btn.clicked.connect(self._reset_current_game_profile)
+            ag_bot.addWidget(self.reset_profile_btn)
+            ag_v.addLayout(ag_bot)
+            self.c_lay.addWidget(ag_card)
             if self.sel != "GLOBAL":
                 mi = get_game_maintenance_info(self.sel)
                 if mi.get("found"):
@@ -744,6 +805,8 @@ class HubWindow(QMainWindow):
                         self._render_tab()
                     bm_clr.clicked.connect(_do_clr)
                     mhl.addWidget(mlbl); mhl.addStretch(); mhl.addWidget(bm_clr)
+                    self.c_lay.addWidget(mc)
+                if False:
                     self.c_lay.addWidget(mc)
 
             for grp, items in TWEAKS_GROUPS:

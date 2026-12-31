@@ -6,6 +6,29 @@ from gpu_tuner import GPU_CFG, apply_gpu_tuning, get_gpu_specs
 
 APP_SET = Path.home() / ".config/xmx-manager/app_settings.json"
 
+
+def export_xmx_backup(dst_path):
+    cfg_dir = Path.home() / ".config/xmx-manager"
+    bundle = {"version": "v0.2.4-alpha", "files": {}}
+    for fn in ("games_v8.json", "gpu_tuning.json", "app_settings.json"):
+        fp = cfg_dir / fn
+        if fp.exists():
+            bundle["files"][fn] = json.loads(fp.read_text(encoding="utf-8"))
+    Path(dst_path).write_text(json.dumps(bundle, indent=2), encoding="utf-8")
+    return True, f"Zapisano kopię zapasową: {Path(dst_path).name}"
+
+def import_xmx_backup(src_path):
+    data = json.loads(Path(src_path).read_text(encoding="utf-8"))
+    files = data.get("files", {})
+    if not isinstance(files, dict) or not files:
+        return False, "Nieprawidłowy plik kopii zapasowej XMX."
+    cfg_dir = Path.home() / ".config/xmx-manager"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    for fn, content in files.items():
+        if fn in ("games_v8.json", "gpu_tuning.json", "app_settings.json"):
+            (cfg_dir / fn).write_text(json.dumps(content, indent=2), encoding="utf-8")
+    return True, "Przywrócono ustawienia i profile gier z kopii zapasowej!"
+
 def load_app_settings():
     if APP_SET.exists():
         try:
@@ -148,6 +171,8 @@ def build_settings_page(win):
     cb_upd.setChecked(bool(st.get("auto_check_upd", True))); cb_upd.setStyleSheet("color: #E2E8F0; font-size: 12px;")
     cb_ld = QCheckBox("Pokaż okno kopiowania Launch Options dla Steam" if pl else "Show Steam Launch Options Copy Dialog")
     cb_ld.setChecked(bool(st.get("show_launch_dialog", False))); cb_ld.setStyleSheet("color: #E2E8F0; font-size: 12px;")
+    cb_agn = QCheckBox("Powiadomienia z paska przy zmianie profilu Auto-GPU" if pl else "Show tray notification on Auto-GPU profile switch")
+    cb_agn.setChecked(bool(st.get("auto_gpu_notify", True))); cb_agn.setStyleSheet("color: #E2E8F0; font-size: 12px;")
 
     def _write_auto():
         auto_f.parent.mkdir(parents=True, exist_ok=True)
@@ -163,9 +188,10 @@ def build_settings_page(win):
     cb_auto.toggled.connect(lambda _: _write_auto())
     cb_min.toggled.connect(lambda on: (save_app_settings({**load_app_settings(), "start_min": bool(on)}), _write_auto() if cb_auto.isChecked() else None))
     cb_ld.toggled.connect(lambda on: save_app_settings({**load_app_settings(), "show_launch_dialog": bool(on)}))
+    cb_agn.toggled.connect(lambda on: save_app_settings({**load_app_settings(), "auto_gpu_notify": bool(on)}))
     cb_close.toggled.connect(lambda on: (save_app_settings({**load_app_settings(), "close_to_tray": bool(on)}), setattr(win, "close_to_tray", bool(on))))
     cb_upd.toggled.connect(lambda on: save_app_settings({**load_app_settings(), "auto_check_upd": bool(on)}))
-    v1.addWidget(cb_auto); v1.addWidget(cb_min); v1.addWidget(cb_close); v1.addWidget(cb_upd); v1.addWidget(cb_ld)
+    v1.addWidget(cb_auto); v1.addWidget(cb_min); v1.addWidget(cb_close); v1.addWidget(cb_upd); v1.addWidget(cb_ld); v1.addWidget(cb_agn)
 
     cb_pause = QCheckBox("Wstrzymuj odswiezanie telemetrii GPU po zminimalizowaniu okna" if pl else "Pause GPU telemetry polling when minimized")
     cb_pause.setChecked(bool(st.get("pause_min", True))); cb_pause.setStyleSheet("color: #E2E8F0; font-size: 12px;")

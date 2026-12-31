@@ -285,7 +285,8 @@ def ensure_patched_mangohud():
         dst_so = dst_dir / "libMangoHud_xmx.so"
         if bundled.exists():
             dst_dir.mkdir(parents=True, exist_ok=True)
-            if not dst_so.exists() or dst_so.stat().st_size != bundled.stat().st_size:
+            import hashlib
+            if not dst_so.exists() or hashlib.sha256(dst_so.read_bytes()).hexdigest() != hashlib.sha256(bundled.read_bytes()).hexdigest():
                 shutil.copy2(bundled, dst_so)
         if dst_so.exists():
             layer_dir = Path.home() / ".local/share/vulkan/implicit_layer.d"
