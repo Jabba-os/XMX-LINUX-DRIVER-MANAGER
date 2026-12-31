@@ -66,7 +66,7 @@ This project relies on and integrates the following open-source projects created
 
 ## 🚀 Quick Installation (All Major Distros)
 
-The installer automatically detects **Arch / CachyOS**, **Fedora / Nobara**, **Ubuntu / Debian / Mint**, and **openSUSE**:
+The installer automatically detects **Arch / CachyOS**, **Fedora / Nobara**, **Ubuntu / Debian / Mint**, and **openSUSE** (Mind that only current tested distro is Cachyos):
 
 ```bash
 git clone https://github.com/Jabba-os/XMX-LINUX-DRIVER-MANAGER.git
