@@ -697,8 +697,7 @@ class HubWindow(QMainWindow):
             ok_o, ver_o = optiscaler_status()
             in_game, g_folder, g_proxy = detect_game_optiscaler(self.sel)
             oc = QFrame(); oc.setObjectName("GlassTile")
-            ov = QVBoxLayout(oc); ov.setContentsMargins(14, 10, 14, 10); ov.setSpacing(6)
-            ohl = QHBoxLayout()
+            ov = QVBoxLayout(oc); ov.setContentsMargins(14, 10, 14, 10); ov.setSpacing(8)
             if in_game:
                 status_txt = f"OptiScaler w tej grze: ZAINSTALOWANY ({g_proxy})" if self.lang == "pl" else f"OptiScaler in this game: INSTALLED ({g_proxy})"
                 col_s = "#34D399"
@@ -709,11 +708,18 @@ class HubWindow(QMainWindow):
                 status_txt = f"OptiScaler — Magazyn lokalny: {ver_o}" if self.lang == "pl" else f"OptiScaler — Local cache: {ver_o}"
                 col_s = "#34D399" if ok_o else "#FBBF24"
             olbl = QLabel(status_txt)
+            olbl.setWordWrap(True)
             olbl.setStyleSheet(f"font-weight: 700; font-size: 12px; color: {col_s};")
-            ohl.addWidget(olbl); ohl.addStretch()
+            ov.addWidget(olbl)
+
+            ohl = QHBoxLayout(); ohl.setSpacing(8)
+            cb_och = QComboBox()
+            cb_och.addItem("Bleeding Edge (Nightly)", "nightly")
+            cb_och.addItem("Stable (Release)", "stable")
+            ohl.addWidget(cb_och)
 
             if in_game:
-                bo_rm = QPushButton("Usun OptiScaler z gry" if self.lang == "pl" else "Remove from Game")
+                bo_rm = QPushButton("Usuń OptiScaler z gry" if self.lang == "pl" else "Remove from Game")
                 bo_rm.setObjectName("GlassBtn"); bo_rm.setMinimumHeight(28)
                 bo_rm.clicked.connect(lambda: (lambda ok, m: (self.sig.log.emit(m), self._render_tab()))(*remove_optiscaler_from_game(self.sel)))
                 ohl.addWidget(bo_rm)
@@ -724,16 +730,18 @@ class HubWindow(QMainWindow):
                 ohl.addWidget(bo_inj)
 
             bo_dl = QPushButton(("Aktualizuj z GitHub" if ok_o else "Pobierz z GitHub") if self.lang == "pl" else ("Update from GitHub" if ok_o else "Download from GitHub"))
-            bo_dl.setObjectName("GlassBtn"); bo_dl.setMinimumHeight(28)
-            def _dl_opti():
+            bo_dl.setObjectName("GlassBtn" if (self.sel != "GLOBAL" and ok_o and not in_game) else "PrimaryBtn"); bo_dl.setMinimumHeight(28)
+            def _dl_opti_ch():
                 bo_dl.setEnabled(False)
-                def _w():
-                    ok, msg = install_optiscaler(self.sig.log.emit)
+                ch = cb_och.currentData() or "nightly"
+                def _wo():
+                    ok, msg = install_optiscaler(self.sig.log.emit, channel=ch)
                     self.sig.log.emit(msg)
                     QTimer.singleShot(0, self._render_tab)
-                threading.Thread(target=_w, daemon=True).start()
-            bo_dl.clicked.connect(_dl_opti)
+                threading.Thread(target=_wo, daemon=True).start()
+            bo_dl.clicked.connect(_dl_opti_ch)
             ohl.addWidget(bo_dl)
+            ohl.addStretch()
             ov.addLayout(ohl)
             self.c_lay.addWidget(oc)
             self._add_tile("WINEDLLOVERRIDES", "dxgi=n,b", "OptiScaler Proxy (dxgi.dll)", "Forces Proton to load injected OptiScaler proxy DLL" if self.lang != "pl" else "Wymusza ładowanie OptiScalera w Protonie", env, en)
