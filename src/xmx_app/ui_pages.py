@@ -2,7 +2,7 @@ import json, os, platform
 from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout
-from gpu_tuner import GPU_CFG, apply_gpu_tuning, get_gpu_specs
+from gpu_tuner import GPU_CFG, apply_gpu_tuning, get_gpu_specs, install_polkit_gpu_rule, is_polkit_rule_installed, remove_polkit_gpu_rule
 
 APP_SET = Path.home() / ".config/xmx-manager/app_settings.json"
 
@@ -113,6 +113,17 @@ def build_gpu_page(win):
     ba = QPushButton("Zastosuj ustawienia karty GPU" if pl else "Apply GPU Tuning")
     ba.setObjectName("PrimaryBtn"); ba.setMinimumHeight(36)
     ba.clicked.connect(lambda: (lambda ok, msg: (win.sig.log.emit(msg), build_gpu_page(win) if ok else None))(*apply_gpu_tuning(sp.value(), smin.value(), smax.value(), cbk.currentText(), cbb.isChecked())))
+    def _pk_label():
+        act = is_polkit_rule_installed()
+        return ("Wyłącz Auto-GPU bez hasła (Usuń regułę Polkit)" if act else "Włącz Auto-GPU bez hasła (Reguła Polkit)") if pl else ("Disable Passwordless Auto-GPU (Remove Polkit Rule)" if act else "Enable Passwordless Auto-GPU (Polkit Rule)")
+    b_pk = QPushButton(_pk_label())
+    b_pk.setObjectName("GlassBtn"); b_pk.setMinimumHeight(30)
+    def _on_pk_click():
+        ok, msg = remove_polkit_gpu_rule() if is_polkit_rule_installed() else install_polkit_gpu_rule()
+        win.sig.log.emit(msg)
+        b_pk.setText(_pk_label())
+    b_pk.clicked.connect(_on_pk_click)
+    tv.addWidget(b_pk)
     tv.addWidget(ba); win.gpu_lay.addWidget(tc); win.gpu_lay.addStretch()
 
     b_eco.clicked.connect(lambda: (sp.setValue(max(60, int(pcur * 0.75))), smin.setValue(max(200, rpe)), smax.setValue(max(1000, int(rp0 * 0.8))), cbk.setCurrentText("power_saving")))

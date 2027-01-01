@@ -61,5 +61,36 @@ class TestV024Features(unittest.TestCase):
         self.assertTrue(hasattr(win, "auto_gpu_status_lbl"))
         self.assertTrue(hasattr(win, "reset_profile_btn"))
 
+
+    def test_select_oc_combo(self):
+        from PyQt6.QtWidgets import QComboBox
+        app = QApplication.instance() or QApplication([])
+        spec = importlib.util.spec_from_file_location("xmx_mgr", str(ROOT / "xmx-manager.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        win = mod.HubWindow()
+        win.sel = "1091500"
+        win.active_tab = "TWEAKS"
+        win._render_tab()
+        combos = win.findChildren(QComboBox)
+        self.assertTrue(len(combos) > 0)
+        ag_cb = next(c for c in combos if c.itemData(3) == "oc"); ag_cb.setCurrentIndex(3)
+        self.assertEqual(win.profiles["1091500"].get("gpu_preset"), "oc")
+
+
+    def test_polkit_rule_generation(self):
+        from gpu_tuner import get_polkit_rule_content
+        rule = get_polkit_rule_content()
+        self.assertIn("org.freedesktop.policykit.exec", rule)
+        self.assertIn("/sys/class/drm/", rule)
+        self.assertIn("polkit.Result.YES", rule)
+
+
+    def test_polkit_toggle_exports(self):
+        from gpu_tuner import install_polkit_gpu_rule, remove_polkit_gpu_rule, is_polkit_rule_installed
+        self.assertTrue(callable(install_polkit_gpu_rule))
+        self.assertTrue(callable(remove_polkit_gpu_rule))
+        self.assertIsInstance(is_polkit_rule_installed(), bool)
+
 if __name__ == "__main__":
     unittest.main()

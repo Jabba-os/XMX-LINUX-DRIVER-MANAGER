@@ -1,20 +1,19 @@
 # Changelog
 
-## [v0.2.4-alpha] — 2026-12-31
-
-## ⚠️ Early Alpha Notice (Untested Build)
-
-> **Warning:** This `v0.2.4-alpha` build was validated with automated unit/UI tests only and **has not yet been tested in live gameplay sessions**. It may contain bugs or regressions—please report any issues on the [GitHub Issues](https://github.com) page!
-
----
+## [v0.2.4-alpha] — 2027-01-01
 
 ## What's New in `v0.2.4-alpha`
 
 - **Background Auto-GPU Process Watcher (`#5` — `src/xmx_app/gpu_watcher.py`):** Polls `/proc` every 3 seconds for running game executables mapped to your Steam library, automatically applying per-game GPU tuning presets (`Eco / Power Saving`, `Balanced / Stock`, `Performance / OC`) on game launch and reverting to `GLOBAL` / `Balanced` when the game exits.
+- **One-Click Passwordless Auto-GPU (Polkit Rule Toggle):** Added an **Enable / Disable Passwordless Auto-GPU (Polkit Rule)** toggle button in the **GPU Tuning** tab (`wheel` & `sudo` group support for Arch/CachyOS, Fedora/Nobara, Ubuntu/Debian/Mint, and openSUSE) so background Auto-GPU switching works seamlessly without repeated `pkexec` password prompts.
 - **Per-Game Auto-GPU Selector & Live Status Banner (`Tweaks & EnvVars`):** Added a dedicated **Per-Game Auto-GPU Profile** card with a live status badge (`Auto-GPU: <Game> -> <Preset>` / `Standby`) and optional system tray notifications (`Show tray notification on Auto-GPU profile switch` in **Settings**).
 - **Per-Game Profile Reset & JSON Backup/Restore:** Added a **Reset Game Profile / Reset GLOBAL Profile** button in `Tweaks & EnvVars` to clear overrides back to defaults, plus **Export / Restore Backup (JSON)** buttons in **Settings** (`games_v8.json`, `gpu_tuning.json`, `app_settings.json`).
 - **SHA256 Verification for Bundled `libMangoHud_xmx.so`:** `ensure_patched_mangohud()` now compares `SHA256` digests rather than file sizes alone so updated custom MangoHud layers deploy automatically.
-- **Automated Test Suite (`tests/test_v024.py`):** Added 5 automated unit and PyQt6 UI integration tests covering the Auto-GPU watcher lifecycle, `TWEAKS` UI rendering, profile reset, JSON backup/restore, and direct CLI imports.
+- **Automated Test Suite (`tests/test_v024.py`):** Added 8 automated unit and PyQt6 UI integration tests covering the Auto-GPU watcher lifecycle, `TWEAKS` UI rendering, profile reset, JSON backup/restore, Polkit rule generation, and direct CLI imports.
+
+---
+
+> **Testing Note:** Verified on **CachyOS (KDE Plasma 6 / Wayland)** with **AMD Ryzen 7 5800X + Intel Arc B570** (live process detection, automatic OC/Eco switching, Polkit passwordless rule toggle, and system tray notifications confirmed).
 
 ---
 

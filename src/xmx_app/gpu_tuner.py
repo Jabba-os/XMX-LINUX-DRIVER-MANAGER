@@ -103,3 +103,48 @@ def apply_gpu_tuning(power_w, min_mhz, max_mhz, k_profile, persist_boot=False):
     if res.returncode == 0:
         return True, f"Applied: {power_w}W | {min_mhz}-{max_mhz} MHz | Profile: {k_profile}"
     return False, (res.stderr.strip() or "Authorization cancelled or kernel rejected value.")
+
+
+POLKIT_RULE_PATH = Path("/etc/polkit-1/rules.d/50-xmx-gpu-tuning.rules")
+POLKIT_FLAG_PATH = Path.home() / ".config/xmx-manager/polkit_enabled.flag"
+
+def get_polkit_rule_content():
+    q = chr(34)
+    return chr(10).join([
+        "polkit.addRule(function(action, subject) {",
+        f"    if (action.id == {q}org.freedesktop.policykit.exec{q} && (subject.isInGroup({q}wheel{q}) || subject.isInGroup({q}sudo{q}))) {{",
+        f"        var prog = action.lookup({q}program{q});",
+        f"        var cmd = action.lookup({q}command_line{q});",
+        f"        if ((prog == {q}/usr/bin/bash{q} || prog == {q}/bin/bash{q}) && cmd && cmd.indexOf({q}echo {q}) !== -1 && cmd.indexOf({q}/sys/class/drm/{q}) !== -1) {{",
+        "            return polkit.Result.YES;",
+        "        }",
+        "    }",
+        "});",
+        ""
+    ])
+
+def is_polkit_rule_installed():
+    try:
+        if POLKIT_RULE_PATH.exists():
+            return True
+    except PermissionError:
+        pass
+    return POLKIT_FLAG_PATH.exists()
+
+def install_polkit_gpu_rule():
+    import base64
+    b64 = base64.b64encode(get_polkit_rule_content().encode("utf-8")).decode("ascii")
+    sh_cmd = f"mkdir -p /etc/polkit-1/rules.d && echo {b64} | base64 -d > /etc/polkit-1/rules.d/50-xmx-gpu-tuning.rules && chmod 644 /etc/polkit-1/rules.d/50-xmx-gpu-tuning.rules"
+    res = subprocess.run(["pkexec", "bash", "-c", sh_cmd], capture_output=True, text=True)
+    if res.returncode == 0:
+        POLKIT_FLAG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        POLKIT_FLAG_PATH.write_text("1")
+        return True, "Zainstalowano regułę Polkit — Auto-GPU działa teraz bez hasła!"
+    return False, (res.stderr.strip() or "Anulowano instalację reguły Polkit.")
+
+def remove_polkit_gpu_rule():
+    res = subprocess.run(["pkexec", "rm", "-f", "/etc/polkit-1/rules.d/50-xmx-gpu-tuning.rules"], capture_output=True, text=True)
+    if res.returncode == 0:
+        POLKIT_FLAG_PATH.unlink(missing_ok=True)
+        return True, "Usunięto regułę Polkit — przywrócono wymaganie hasła administratora."
+    return False, (res.stderr.strip() or "Anulowano usuwanie reguły Polkit.")

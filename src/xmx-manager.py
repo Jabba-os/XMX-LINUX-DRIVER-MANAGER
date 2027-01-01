@@ -368,7 +368,7 @@ class HubWindow(QMainWindow):
         h = get_steam_state_hash()
         if h != self.last_hash:
             first = (self.last_hash == ""); self.last_hash = h; self._rebuild_games()
-            if not first: self.profiles["_active_game"] = self.sel; inject_proton(self.profiles)
+            if not first: self.profiles["_active_game"] = self.sel; inject_proton({**self.profiles, "_active_game": self.sel})
 
     def _round_pix(self, path, w, h, r=8):
         ck = (str(path), w, h, r)
@@ -422,7 +422,7 @@ class HubWindow(QMainWindow):
 
     def _persist(self):
         CFG_FILE.parent.mkdir(parents=True, exist_ok=True); CFG_FILE.write_text(json.dumps(self.profiles, indent=2))
-        self.profiles["_active_game"] = self.sel; inject_proton(self.profiles); self.sig.log.emit(f"Zapisano profil ({self.sel}) -> kliknij 'Zastosuj / Launch Options', aby skopiować dla Steam.")
+        self.profiles["_active_game"] = self.sel; inject_proton({**self.profiles, "_active_game": self.sel}); self.sig.log.emit(f"Zapisano profil ({self.sel}) -> kliknij 'Zastosuj / Launch Options', aby skopiować dla Steam.")
 
     def _cur_prof(self):
         if self.sel != "GLOBAL" and self.sel in self.profiles: return self.profiles[self.sel], True
@@ -541,8 +541,8 @@ class HubWindow(QMainWindow):
         old_name = "GLOBAL" if self.sel == "GLOBAL" else self.profiles.get(self.sel, {}).get("name", self.sel)
         self.profiles[self.sel] = {"env": {}} if self.sel == "GLOBAL" else {"name": old_name, "env": {}}
         self.profiles["_active_game"] = self.sel
-        save_profiles(self.profiles)
-        inject_proton(self.profiles)
+        (Path.home() / ".config/xmx-manager/games_v8.json").write_text(json.dumps(self.profiles, indent=2))
+        inject_proton({**self.profiles, "_active_game": self.sel})
         self.sig.log.emit(f"Zresetowano profil gry: {old_name}" if self.lang == "pl" else f"Reset game profile: {old_name}")
         self._render_tab()
 
@@ -774,7 +774,7 @@ class HubWindow(QMainWindow):
                 po = self.profiles.setdefault(self.sel, {"env": {}})
                 if vm: po["gpu_preset"] = vm
                 else: po.pop("gpu_preset", None)
-                self.profiles["_active_game"] = self.sel; save_profiles(self.profiles)
+                (Path.home() / ".config/xmx-manager/games_v8.json").write_text(json.dumps(self.profiles, indent=2))
                 self.sig.log.emit(f"Auto-GPU [{self.sel}]: {PRESET_LABELS.get(vm, ('', ''))[li]}")
             ag_cb.currentIndexChanged.connect(_on_gp_change)
             ag_top.addWidget(ag_lbl); ag_top.addStretch(); ag_top.addWidget(ag_cb)
@@ -942,7 +942,7 @@ class HubWindow(QMainWindow):
         if not self.drawer_open: self._toggle_drawer()
         self.btn_up.setEnabled(False)
         threading.Thread(target=lambda: (run_install(self.tag, self.url, self.sig.log.emit), self.sig.done_install.emit()), daemon=True).start()
-    def _on_install_done(self): self.profiles["_active_game"] = self.sel; inject_proton(self.profiles); self.btn_up.setEnabled(True); self.btn_un.setEnabled(True); threading.Thread(target=self._fetch_gh, args=(True,), daemon=True).start()
+    def _on_install_done(self): self.profiles["_active_game"] = self.sel; inject_proton({**self.profiles, "_active_game": self.sel}); self.btn_up.setEnabled(True); self.btn_un.setEnabled(True); threading.Thread(target=self._fetch_gh, args=(True,), daemon=True).start()
     def _check_log(self):
         if not self.drawer_open: self._toggle_drawer()
         lf = find_latest_log()
