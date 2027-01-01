@@ -148,3 +148,48 @@ def remove_polkit_gpu_rule():
         POLKIT_FLAG_PATH.unlink(missing_ok=True)
         return True, "Usunięto regułę Polkit — przywrócono wymaganie hasła administratora."
     return False, (res.stderr.strip() or "Anulowano usuwanie reguły Polkit.")
+
+
+def load_custom_gpu_presets():
+    try:
+        if GPU_CFG.exists():
+            data = json.loads(GPU_CFG.read_text(encoding="utf-8"))
+            cp = data.get("custom_presets", {})
+            if isinstance(cp, dict):
+                return cp
+    except Exception:
+        pass
+    return {}
+
+def save_custom_gpu_preset(name, power_w, min_mhz, max_mhz, k_profile="base"):
+    clean_name = str(name or "").strip()
+    if not clean_name:
+        return False, "Podaj nazwę presetu."
+    data = {}
+    try:
+        if GPU_CFG.exists():
+            data = json.loads(GPU_CFG.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    cp = data.setdefault("custom_presets", {})
+    cp[clean_name] = {
+        "power_w": int(power_w),
+        "min_mhz": int(min_mhz),
+        "max_mhz": int(max_mhz),
+        "k_profile": str(k_profile or "base"),
+    }
+    GPU_CFG.parent.mkdir(parents=True, exist_ok=True)
+    GPU_CFG.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return True, f"Zapisano własny preset GPU: {clean_name}"
+
+def delete_custom_gpu_preset(name):
+    clean_name = str(name or "").strip()
+    if not clean_name or not GPU_CFG.exists():
+        return False, "Nie znaleziono presetu."
+    data = json.loads(GPU_CFG.read_text(encoding="utf-8"))
+    cp = data.get("custom_presets", {})
+    if clean_name in cp:
+        del cp[clean_name]
+        GPU_CFG.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return True, f"Usunięto własny preset GPU: {clean_name}"
+    return False, "Nie znaleziono presetu."

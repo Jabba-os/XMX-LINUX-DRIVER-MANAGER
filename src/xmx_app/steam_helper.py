@@ -1,3 +1,4 @@
+from hud_manager import ALL_MH_KEYS, build_mangohud_lines
 import json, os, re, shutil, subprocess, time
 from pathlib import Path
 
@@ -136,26 +137,27 @@ def _find_game_exes(appid):
 def build_gamescope_prefix(env):
     if env.get("GS_ENABLE") != "1":
         return []
-    gs = ["gamescope"]
-    if env.get("GS_BORDERLESS") == "1":
-        gs.append("-b")
-    else:
-        gs.append("-f")
-    res = str(env.get("GS_RES", "native"))
-    if res == "1080p":
-        gs.extend(["-W", "1920", "-H", "1080"])
-    elif res == "1440p":
-        gs.extend(["-W", "2560", "-H", "1440"])
-    elif res == "4k":
-        gs.extend(["-W", "3840", "-H", "2160"])
+    gs = ["gamescope", "-b" if env.get("GS_BORDERLESS") == "1" else "-f"]
+    res_map = {"1080p": ("1920", "1080"), "1440p": ("2560", "1440"), "4k": ("3840", "2160")}
+    if str(env.get("GS_RES", "native")) in res_map:
+        w, h = res_map[str(env["GS_RES"])]
+        gs.extend(["-W", w, "-H", h])
+    in_map = {"720p": ("1280", "720"), "900p": ("1600", "900"), "1080p": ("1920", "1080"), "1440p": ("2560", "1440")}
+    if str(env.get("GS_IN_RES", "auto")) in in_map:
+        iw, ih = in_map[str(env["GS_IN_RES"])]
+        gs.extend(["-w", iw, "-h", ih])
     hz = str(env.get("GS_HZ", "0"))
     if hz.isdigit() and int(hz) > 0:
         gs.extend(["-r", hz])
     ups = str(env.get("GS_FILTER", "none"))
-    if ups in ("fsr", "nis"):
+    if ups in ("fsr", "nis", "integer", "pixel", "linear"):
         gs.extend(["-F", ups])
-    if env.get("GS_MANGOAPP") == "1":
-        gs.append("--mangoapp")
+    shp = str(env.get("GS_SHARPNESS", "0"))
+    if shp.isdigit() and int(shp) > 0:
+        gs.extend(["--sharpness", shp])
+    for k, flag in [("GS_HDR", "--hdr-enabled"), ("GS_HDR_ITM", "--hdr-itm-enable"), ("GS_VRR", "--adaptive-sync"), ("GS_GRAB_CURSOR", "--force-grab-cursor"), ("GS_TEARING", "--immediate-flips"), ("GS_MANGOAPP", "--mangoapp")]:
+        if env.get(k) == "1":
+            gs.append(flag)
     gs.append("--")
     return gs
 
@@ -409,15 +411,7 @@ def inject_proton(profiles):
                 lbl = f"LSFG_{mult}x"
             else:
                 lbl = "XMX_ON"
-            cfg_lines = ["# XMX_MANAGED", "legacy_layout=0", "font_size=20", "text_color=10B981"]
-            if wm:
-                base_info = f"_BASE_DIV_{mult}" if (env.get("MH_BASE_FPS") == "1" and mult > 1) else ""
-                cfg_lines.append(f"custom_text=ARC_XMX_{lbl}{base_info}_ID_{appid}")
-            if env.get("MH_FULL") == "1":
-                cfg_lines.extend(["gpu_stats", "gpu_temp", "gpu_core_clock", "cpu_stats", "cpu_temp", "ram"])
-            cfg_lines.extend(["fps", "frametime"])
-            if env.get("MH_GRAPH") == "1":
-                cfg_lines.append("frame_timing")
+            cfg_lines = build_mangohud_lines(env, appid=appid, lbl=lbl, mult=mult)
             for exe_stem in _find_game_exes(appid):
                 (mh_dir / f"wine-{exe_stem}.conf").write_text(chr(10).join(cfg_lines) + chr(10))
     env_d = Path.home() / ".config/environment.d/50-xess-xmx.conf"

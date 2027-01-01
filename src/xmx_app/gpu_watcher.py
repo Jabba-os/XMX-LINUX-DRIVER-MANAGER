@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from gpu_tuner import GPU_CFG, apply_gpu_tuning, get_gpu_specs
+from gpu_tuner import GPU_CFG, apply_gpu_tuning, get_gpu_specs, load_custom_gpu_presets
 from steam_helper import _find_game_exes
 
 PRESET_LABELS = {
@@ -10,7 +10,29 @@ PRESET_LABELS = {
     "oc": ("Wydajność / OC", "Performance / OC"),
 }
 
+def is_valid_gpu_preset(mode):
+    if mode in ("eco", "bal", "oc"):
+        return True
+    if isinstance(mode, str) and mode.startswith("custom:"):
+        return mode[7:] in load_custom_gpu_presets()
+    return False
+
+def get_preset_display_name(mode, lang="en"):
+    if mode in PRESET_LABELS:
+        return PRESET_LABELS[mode][0 if lang == "pl" else 1]
+    if isinstance(mode, str) and mode.startswith("custom:"):
+        return f"Custom: {mode[7:]}"
+    return str(mode or "")
+
 def apply_named_gpu_preset(mode):
+    if isinstance(mode, str) and mode.startswith("custom:"):
+        cname = mode[7:]
+        cp = load_custom_gpu_presets().get(cname)
+        if not isinstance(cp, dict):
+            return False, f"Custom preset not found: {cname}"
+        saved = json.loads(GPU_CFG.read_text()) if GPU_CFG.exists() else {}
+        boot = bool(saved.get("persist_boot", False))
+        return apply_gpu_tuning(cp.get("power_w", 150), cp.get("min_mhz", 500), cp.get("max_mhz", 2750), cp.get("k_profile", "base"), boot)
     if mode not in ("eco", "bal", "oc"):
         return False, "No preset selected."
     sp = get_gpu_specs()
@@ -79,7 +101,7 @@ class AutoGpuWatcher:
             if aid == "GLOBAL" or str(aid).startswith("_") or not isinstance(pdata, dict):
                 continue
             preset = str(pdata.get("gpu_preset", "") or "")
-            if preset not in ("eco", "bal", "oc"):
+            if not is_valid_gpu_preset(preset):
                 continue
             stems = self._get_stems(aid)
             if stems and any((st in running or f"{st}.exe" in running) for st in stems):
@@ -94,9 +116,9 @@ class AutoGpuWatcher:
         if self.active_appid is not None:
             prev_name = self.active_game_name
             gp = str(profiles.get("GLOBAL", {}).get("gpu_preset", "") or "") if isinstance(profiles.get("GLOBAL"), dict) else ""
-            revert_to = gp if gp in ("eco", "bal", "oc") else "bal"
+            revert_to = gp if is_valid_gpu_preset(gp) else "bal"
             ok, msg = self.applier(revert_to)
             self.active_appid = self.active_game_name = None
-            self.active_preset = revert_to if gp in ("eco", "bal", "oc") else None
+            self.active_preset = revert_to if is_valid_gpu_preset(gp) else None
             return {"event": "reverted", "prev_name": prev_name, "preset": revert_to, "ok": ok, "msg": msg}
         return None

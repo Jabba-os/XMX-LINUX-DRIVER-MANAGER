@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import sys as _xs; from pathlib import Path as _xp; _xs.path.insert(0, str(_xp(__file__).resolve().parent / "xmx_app"))
-from gpu_watcher import AutoGpuWatcher, PRESET_LABELS, apply_named_gpu_preset
+from gpu_watcher import AutoGpuWatcher, PRESET_LABELS, apply_named_gpu_preset, get_preset_display_name
+from gpu_tuner import load_custom_gpu_presets
+from hud_manager import BUILTIN_HUD_PROFILES, HUD_METRIC_TILES, delete_custom_hud_profile, load_custom_hud_profiles, save_custom_hud_profile
 import gc
 from PyQt6.QtGui import QPixmapCache
 import os
@@ -13,7 +15,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, pyqtProperty, pyqtSignal, QObject
 from PyQt6.QtGui import QColor, QPainter, QLinearGradient, QBrush, QPen, QPixmap, QPainterPath
 from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QGridLayout, QHBoxLayout, QLabel,
     QPushButton, QStackedWidget, QSystemTrayIcon, QMenu, QScrollArea, QFrame, QSlider, QComboBox, QCheckBox, QLineEdit, QTextEdit, QDialog
 )
 
@@ -21,7 +23,7 @@ sys.path.insert(0, str(Path.home() / "bin/xmx_app"))
 from arc_options import TWEAKS_GROUPS, PREDEFINED_ARGS
 from i18n import tr as _tr, tr_text as _trt
 from ui_pages import build_gpu_page, build_settings_page, build_sys_page, load_app_settings
-from addons_manager import detect_game_optiscaler, inject_optiscaler_to_game, install_lsfg_vk, install_optiscaler, lsfg_status, optiscaler_status, remove_optiscaler_from_game
+from addons_manager import detect_game_optiscaler, inject_optiscaler_to_game, install_lsfg_vk, uninstall_lsfg_vk, install_optiscaler, lsfg_status, optiscaler_status, remove_optiscaler_from_game
 from steam_helper import get_game_proton_info, clear_game_shader_cache, get_game_maintenance_info, scan_games, inject_proton, build_launch_string, detect_intel_gpu, get_steam_state_hash, read_intel_telemetry, clear_shader_cache, send_mako_osd
 from updater import get_local_ver, fetch_latest, run_install, run_uninstall, find_latest_log, install_optiscaler_to_game, remove_optiscaler_from_game
 
@@ -223,8 +225,8 @@ class HubWindow(QMainWindow):
         self.main_stack = QStackedWidget()
         self.nav_btns = {}
         for idx_n, lbl_n in [
-            (0, "Gry i Mody" if self.lang == "pl" else "Games & Mods"),
-            (1, "Karta GPU & OC" if self.lang == "pl" else "GPU Control & OC"),
+            (0, "Gry i Mody" if self.lang == "pl" else "Games"),
+            (1, "Karta GPU & OC" if self.lang == "pl" else "GPU"),
             (2, "System i Diagnostyka" if self.lang == "pl" else "System & Diagnostics"),
             (3, "Ustawienia" if self.lang == "pl" else "Settings"),
         ]:
@@ -280,6 +282,16 @@ class HubWindow(QMainWindow):
         btn_ref_g.clicked.connect(_force_ref_games)
         lh_row.addWidget(lh); lh_row.addStretch(); lh_row.addWidget(btn_ref_g)
         ll.addLayout(lh_row)
+        sr_row = QHBoxLayout(); sr_row.setSpacing(6)
+        self.game_search_in = QLineEdit()
+        self.game_search_in.setPlaceholderText("Szukaj gry..." if self.lang == "pl" else "Filter games...")
+        self.game_search_in.setClearButtonEnabled(True)
+        self.game_cfg_chk = QCheckBox("Aktywne" if self.lang == "pl" else "Configured")
+        self.game_cfg_chk.setStyleSheet("color: #CBD5E1; font-size: 11px;")
+        self.game_search_in.textChanged.connect(lambda _: self._rebuild_games())
+        self.game_cfg_chk.toggled.connect(lambda _: self._rebuild_games())
+        sr_row.addWidget(self.game_search_in); sr_row.addWidget(self.game_cfg_chk)
+        ll.addLayout(sr_row)
         self.g_scroll = QScrollArea(); self.g_scroll.setWidgetResizable(True)
         self.g_cont = QWidget(); self.g_lay = QVBoxLayout(self.g_cont); self.g_lay.setContentsMargins(0, 0, 4, 0); self.g_lay.setSpacing(5); self.g_lay.addStretch()
         self.g_scroll.setWidget(self.g_cont); ll.addWidget(self.g_scroll); body.addWidget(left)
@@ -298,7 +310,7 @@ class HubWindow(QMainWindow):
         self.cb_ovr.toggled.connect(self._on_ovr_toggled); rl.addWidget(self.cb_ovr)
 
         tabs = FlowLayout(spacing=6); self.tab_btns = {}
-        for code, name in [("UPSCALERS", "OptiScaler & XeSS"), ("FRAMEGEN", "LSFG-VK & Mako"), ("TWEAKS", "Tweaks & EnvVars"), ("ARGS", "Arguments"), ("HUD", "HUD & Watermark"), ("GAMESCOPE", "Gamescope")]:
+        for code, name in [("UPSCALERS", "XeSS"), ("FRAMEGEN", "FrameGen"), ("TWEAKS", "Tweaks"), ("ARGS", "Arguments"), ("HUD", "HUD"), ("GAMESCOPE", "Gamescope")]:
             b = QPushButton(name); b.setObjectName("TabBtn"); b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet("padding: 6px 12px; font-size: 11px;")
             b.clicked.connect(lambda _, c=code: self._switch_tab(c)); tabs.addWidget(b); self.tab_btns[code] = b
@@ -311,7 +323,7 @@ class HubWindow(QMainWindow):
         bot = QHBoxLayout()
         btn_apply = QPushButton(_tr(self.lang, "btn_apply")); btn_apply.setObjectName("PrimaryBtn"); btn_apply.clicked.connect(self._show_launch_modal)
         bot.addWidget(btn_apply)
-        for txt, fn in [(_tr(self.lang, "btn_log"), self._check_log), (_tr(self.lang, "btn_cache"), self._clear_cache), (_tr(self.lang, "btn_mako"), self._test_mako)]:
+        for txt, fn in [(_tr(self.lang, "btn_log"), self._check_log), (_tr(self.lang, "btn_cache"), self._clear_cache)]:
             b = QPushButton(txt); b.setObjectName("GlassBtn"); b.clicked.connect(fn); bot.addWidget(b)
         bot.addStretch(); rl.addLayout(bot); body.addWidget(right, 1)
 
@@ -327,8 +339,8 @@ class HubWindow(QMainWindow):
         pl = (self.lang == "pl")
         if hasattr(self, "nav_btns"):
             names = {
-                0: "Gry i Mody" if pl else "Games & Mods",
-                1: "Karta GPU & OC" if pl else "GPU Control & OC",
+                0: "Gry i Mody" if pl else "Games",
+                1: "Karta GPU & OC" if pl else "GPU",
                 2: "System i Diagnostyka" if pl else "System & Diagnostics",
                 3: "Ustawienia" if pl else "Settings",
             }
@@ -387,7 +399,10 @@ class HubWindow(QMainWindow):
             it = self.g_lay.takeAt(0)
             if it.widget(): it.widget().deleteLater()
         self.games = scan_games()
-        for aid, name, thumb, _ in [("GLOBAL", _tr(self.lang, "global_prof"), None, None)] + self.games:
+        _q_txt = self.game_search_in.text().strip().lower() if hasattr(self, "game_search_in") else ""
+        _only_cfg = self.game_cfg_chk.isChecked() if hasattr(self, "game_cfg_chk") else False
+        _filt_games = [g for g in self.games if (not _q_txt or _q_txt in g[1].lower()) and (not _only_cfg or g[0] in self.profiles)]
+        for aid, name, thumb, _ in [("GLOBAL", _tr(self.lang, "global_prof"), None, None)] + _filt_games:
             btn = QPushButton(); btn.setCursor(Qt.CursorShape.PointingHandCursor); btn.setFixedHeight(44)
             active, custom = (self.sel == aid), (aid != "GLOBAL" and aid in self.profiles)
             bg = "rgba(14,165,233,55)" if active else "rgba(255,255,255,10)"
@@ -414,6 +429,7 @@ class HubWindow(QMainWindow):
             if hasattr(self, "right_panel"): self.right_panel.set_game_art(g[3] if (g[3] and g[3].exists()) else None)
         self._render_tab()
 
+        build_gpu_page(self)
     def _switch_tab(self, tab): self.active_tab = tab; self._select(self.sel)
     def _on_ovr_toggled(self, chk):
         if chk: self.profiles[self.sel] = json.loads(json.dumps(self.profiles.get("GLOBAL", {"env": {}, "args": []})))
@@ -471,6 +487,7 @@ class HubWindow(QMainWindow):
         act_oc = QAction("GPU: Wydajnosc / OC" if self.lang == "pl" else "GPU: Performance / OC", self)
         act_quit = QAction("Zamknij calkowicie" if self.lang == "pl" else "Quit", self)
         act_show.triggered.connect(self._toggle_tray_win)
+        self._tray_acts = {"eco": act_eco, "bal": act_bal, "oc": act_oc}
         act_eco.triggered.connect(lambda: self._tray_gpu_preset("eco"))
         act_bal.triggered.connect(lambda: self._tray_gpu_preset("bal"))
         act_oc.triggered.connect(lambda: self._tray_gpu_preset("oc"))
@@ -525,8 +542,8 @@ class HubWindow(QMainWindow):
             req2 = urllib.request.Request("https://https://github.com/repos/Jabba-os/XMX-LINUX-DRIVER-MANAGER/releases/latest", headers={"User-Agent": "Linux-XMX-Manager"})
             with urllib.request.urlopen(req2, timeout=12) as r2:
                 latest_app = json.loads(r2.read().decode()).get("tag_name", "")
-            cur_app = "v0.2.4-alpha"
-            if latest_app and latest_app not in (cur_app, "v0.2.4-alpha"):
+            cur_app = "v0.2.5-alpha"
+            if latest_app and latest_app not in (cur_app, "v0.2.5-alpha"):
                 alerts.append(f"Aplikacja: {latest_app} (masz: {cur_app})" if self.lang == "pl" else f"App: {latest_app} (installed: {cur_app})")
 
             if alerts:
@@ -551,7 +568,7 @@ class HubWindow(QMainWindow):
             res = self.gpu_watcher.tick(self.profiles)
             if not res: return
             li = 0 if self.lang == "pl" else 1
-            pt = PRESET_LABELS.get(res["preset"], (res["preset"], res["preset"]))[li]
+            pt = get_preset_display_name(res["preset"], self.lang)
             note = f"Auto-GPU: {res['name']} -> {pt}" if res["event"] == "activated" else (f"Auto-GPU: {res['prev_name']} zamknięte -> {pt}" if self.lang == "pl" else f"Auto-GPU: {res['prev_name']} exited -> {pt}")
             self.sig.log.emit(note)
             if getattr(self, "auto_gpu_status_lbl", None): self.auto_gpu_status_lbl.setText(note)
@@ -560,7 +577,18 @@ class HubWindow(QMainWindow):
                 if load_app_settings().get("auto_gpu_notify", True): self.tray.showMessage("Linux XMX Manager — Auto-GPU", note, QSystemTrayIcon.MessageIcon.Information, 3000)
         except Exception: pass
 
+    def _update_tray_checkmarks(self, active_mode):
+        base_lbls = {
+            "eco": ("GPU: Oszczędzanie / Eco" if self.lang == "pl" else "GPU: Silent / Eco"),
+            "bal": ("GPU: Domyślny / Stock" if self.lang == "pl" else "GPU: Balanced / Stock"),
+            "oc": ("GPU: Wydajność / OC" if self.lang == "pl" else "GPU: Performance / OC"),
+        }
+        for k, act in getattr(self, "_tray_acts", {}).items():
+            act.setText(("✓ " if k == active_mode else "") + base_lbls[k])
+
     def _tray_gpu_preset(self, mode):
+        self._update_tray_checkmarks(mode)
+        QTimer.singleShot(400, lambda: build_gpu_page(self))
         from gpu_tuner import get_gpu_specs, apply_gpu_tuning, GPU_CFG
         sp = get_gpu_specs()
         if not sp.get("found"):
@@ -646,6 +674,26 @@ class HubWindow(QMainWindow):
         self._clear_layout(self.c_lay)
         prof, en = self._cur_prof(); env, args = prof.get("env", {}), prof.get("args", [])
         if self.active_tab == "UPSCALERS":
+            for k, v, t, d in [
+                ("XESS","auto","Intel XeSS XMX Auto (SDK 3.0.2+)","Aktualizuje libxess w grze i aktywuje sprzętowe rdzenie XMX"),
+                ("XESS_FG","3","Intel XeSS Frame Gen / MFG","Odblokowuje XeFG (2x) oraz XeSS 3.0 Multi-Frame Gen (3x-5x)"),
+                ("XESS_ASYNC","1","Async Present Thread (XESS_ASYNC=1)","Osobny wątek prezentacji — mniej zacięć i niższe opóźnienia FG"),
+                ("FSR","xess","Wymuś XeSS przez trasę FSR (FSR=xess)","Użyj gdy gra ma ukryte XeSS-FG w menu (wybierz FSR w grze)"),
+                ("OFLOW_FG","1","Optical Flow FG (D3D12)","Generowanie klatek 2x dla dowolnej gry DX12 bez XeSS/FSR"),
+            ]:
+                self._add_tile(k, v, t, d, env, en)
+            if "XESS_FG" in env:
+                box_m = QFrame(); box_m.setObjectName("GlassTile"); hl_m = QHBoxLayout(box_m); hl_m.setContentsMargins(14, 8, 14, 8)
+                lbl_mx = QLabel(_tr(self.lang, "fg_mult")); lbl_mx.setStyleSheet("font-weight: 700; color: #38BDF8;")
+                hl_m.addWidget(lbl_mx); hl_m.addStretch()
+                cur_m = str(env.get("XESS_FG", "3"))
+                for m_val in ("2", "3", "4", "5"):
+                    bm = QPushButton(f"{m_val}x"); bm.setObjectName("TabBtn"); bm.setFixedWidth(58); bm.setCursor(Qt.CursorShape.PointingHandCursor)
+                    bm.setProperty("active", "true" if cur_m == m_val else "false")
+                    bm.clicked.connect(lambda _, mv=m_val: (self._set_env("XESS_FG", str(mv), True), self._render_tab()))
+                    hl_m.addWidget(bm)
+                self.c_lay.addWidget(box_m)
+        elif self.active_tab == "FRAMEGEN":
             ok_o, ver_o = optiscaler_status()
             in_game, g_folder, g_proxy = detect_game_optiscaler(self.sel)
             oc = QFrame(); oc.setObjectName("GlassTile")
@@ -688,26 +736,7 @@ class HubWindow(QMainWindow):
             ohl.addWidget(bo_dl)
             ov.addLayout(ohl)
             self.c_lay.addWidget(oc)
-            for k, v, t, d in [
-                ("XESS","auto","Intel XeSS XMX Auto (SDK 3.0.2+)","Aktualizuje libxess w grze i aktywuje sprzętowe rdzenie XMX"),
-                ("XESS_FG","3","Intel XeSS Frame Gen / MFG","Odblokowuje XeFG (2x) oraz XeSS 3.0 Multi-Frame Gen (3x-5x)"),
-                ("XESS_ASYNC","1","Async Present Thread (XESS_ASYNC=1)","Osobny wątek prezentacji — mniej zacięć i niższe opóźnienia FG"),
-                ("FSR","xess","Wymuś XeSS przez trasę FSR (FSR=xess)","Użyj gdy gra ma ukryte XeSS-FG w menu (wybierz FSR w grze)"),
-                ("OFLOW_FG","1","Optical Flow FG (D3D12)","Generowanie klatek 2x dla dowolnej gry DX12 bez XeSS/FSR"),
-                ("WINEDLLOVERRIDES","dxgi=n,b","OptiScaler Proxy (dxgi.dll)","Wymusza ładowanie OptiScalera w Protonie"),
-            ]:
-                self._add_tile(k, v, t, d, env, en)
-            if "XESS_FG" in env:
-                box_m = QFrame(); box_m.setObjectName("GlassTile"); hl_m = QHBoxLayout(box_m); hl_m.setContentsMargins(14, 8, 14, 8)
-                lbl_mx = QLabel(_tr(self.lang, "fg_mult")); lbl_mx.setStyleSheet("font-weight: 700; color: #38BDF8;")
-                hl_m.addWidget(lbl_mx); hl_m.addStretch()
-                cur_m = str(env.get("XESS_FG", "3"))
-                for m_val in ("2", "3", "4", "5"):
-                    bm = QPushButton(f"{m_val}x"); bm.setObjectName("TabBtn"); bm.setFixedWidth(58); bm.setCursor(Qt.CursorShape.PointingHandCursor)
-                    bm.setProperty("active", "true" if cur_m == m_val else "false")
-                    bm.clicked.connect(lambda _, mv=m_val: (self._set_env("XESS_FG", str(mv), True), self._render_tab()))
-                    hl_m.addWidget(bm)
-                self.c_lay.addWidget(box_m)
+            self._add_tile("WINEDLLOVERRIDES", "dxgi=n,b", "OptiScaler Proxy (dxgi.dll)", "Forces Proton to load injected OptiScaler proxy DLL" if self.lang != "pl" else "Wymusza ładowanie OptiScalera w Protonie", env, en)
             if self.sel != "GLOBAL":
                 box = QFrame(); box.setObjectName("GlassTile"); bl = QVBoxLayout(box); bl.setContentsMargins(14, 10, 14, 10)
                 bl.addWidget(QLabel(_tr(self.lang, "opti_hdr"))); r = QHBoxLayout()
@@ -719,13 +748,13 @@ class HubWindow(QMainWindow):
                 bi.clicked.connect(lambda: threading.Thread(target=lambda: install_optiscaler_to_game(self.sel, c_dll.currentText(), c_up.currentText(), c_fg.currentText(), True, self.sig.log.emit), daemon=True).start())
                 bu = QPushButton(_tr(self.lang, "opti_rem")); bu.setObjectName("GlassBtn"); bu.clicked.connect(lambda: remove_optiscaler_from_game(self.sel, self.sig.log.emit))
                 br.addWidget(bi); br.addWidget(bu); br.addStretch(); bl.addLayout(br); self.c_lay.addWidget(box)
-        elif self.active_tab == "FRAMEGEN":
             ok_l, ver_l = lsfg_status()
             lc = QFrame(); lc.setObjectName("GlassTile")
             lhl = QHBoxLayout(lc); lhl.setContentsMargins(14, 10, 14, 10); lhl.setSpacing(8)
             llbl = QLabel(f"LSFG-VK (PancakeTAS): {ver_l}")
             llbl.setStyleSheet(f"font-weight: 700; font-size: 12px; color: {'#34D399' if ok_l else '#FBBF24'};")
-            bl_dl = QPushButton("Pobierz / Zainstaluj LSFG-VK" if self.lang == "pl" else "Download / Install LSFG-VK")
+            _lsfg_inst = any(w in str(ver_l).lower() for w in ("installed", "zainstalowano", "2.", "3."))
+            bl_dl = QPushButton(("Przeinstaluj / Aktualizuj LSFG-VK" if _lsfg_inst else "Pobierz / Zainstaluj LSFG-VK") if self.lang == "pl" else ("Reinstall / Update LSFG-VK" if _lsfg_inst else "Download / Install LSFG-VK"))
             bl_dl.setObjectName("PrimaryBtn"); bl_dl.setMinimumHeight(30)
             def _dl_lsfg():
                 bl_dl.setEnabled(False)
@@ -736,6 +765,18 @@ class HubWindow(QMainWindow):
                 threading.Thread(target=_w, daemon=True).start()
             bl_dl.clicked.connect(_dl_lsfg)
             lhl.addWidget(llbl); lhl.addStretch(); lhl.addWidget(bl_dl)
+            if _lsfg_inst:
+                bl_un = QPushButton("Odinstaluj LSFG-VK" if self.lang == "pl" else "Uninstall LSFG-VK")
+                bl_un.setObjectName("GlassBtn")
+                def _un_lsfg():
+                    bl_un.setEnabled(False)
+                    def _wu():
+                        ok, msg = uninstall_lsfg_vk(self.sig.log.emit)
+                        self.sig.log.emit(msg)
+                        QTimer.singleShot(0, self._render_tab)
+                    threading.Thread(target=_wu, daemon=True).start()
+                bl_un.clicked.connect(_un_lsfg)
+                lhl.addWidget(bl_un)
             self.c_lay.addWidget(lc)
             mc_mod = QFrame(); mc_mod.setObjectName("GlassTile")
             mhl = QHBoxLayout(mc_mod); mhl.setContentsMargins(14, 10, 14, 10); mhl.setSpacing(10)
@@ -755,7 +796,7 @@ class HubWindow(QMainWindow):
             lm = QLabel(f"{_tr(self.lang, 'lsfg_mult')}: {env.get('LSFG_MULTIPLIER', 2)}x FPS"); sll.addWidget(lm)
             sm = QSlider(Qt.Orientation.Horizontal); sm.setRange(2, 4); sm.setValue(int(env.get("LSFG_MULTIPLIER", 2)))
             sm.valueChanged.connect(lambda x: (lm.setText(f"{_tr(self.lang, 'lsfg_mult')}: {x}x FPS"), self._set_env("LSFG_MULTIPLIER", x, True), self._set_env("XESS_FG", "", True), self.sig.log.emit("Wyłączono XeSS FG (konflikt z LSFG-VK)." if self.lang == "pl" else "Disabled XeSS FG (conflicts with LSFG-VK)."))); sll.addWidget(sm); self.c_lay.addWidget(sl)
-            for k, v, t, d in [("LSFG_PERF_MODE","1","Performance Mode","Lżejszy model przepływu optycznego"),("LSFG_HDR","1","HDR Support","Poprawne mapowanie kolorów w HDR"),("MAKO_OSD","1","Powiadomienie Mako OSD przy starcie","Dymek z aktywnymi warstwami po odpaleniu gry")]:
+            for k, v, t, d in [("LSFG_PERF_MODE","1","Performance Mode","Lżejszy model przepływu optycznego"),("LSFG_HDR","1","HDR Support","Poprawne mapowanie kolorów w HDR")]:
                 self._add_tile(k, v, t, d, env, en)
         elif self.active_tab == "TWEAKS":
             ag_card = QFrame(); ag_card.setObjectName("GlassTile")
@@ -765,8 +806,8 @@ class HubWindow(QMainWindow):
             ag_lbl.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;")
             ag_cb = QComboBox(); ag_cb.setMinimumWidth(210)
             li = 0 if self.lang == "pl" else 1
-            modes = ["", "eco", "bal", "oc"]
-            for mc_code in modes: ag_cb.addItem(PRESET_LABELS[mc_code][li], mc_code)
+            modes = ["", "eco", "bal", "oc"] + [f"custom:{k}" for k in sorted(load_custom_gpu_presets().keys())]
+            for mc_code in modes: ag_cb.addItem(get_preset_display_name(mc_code, self.lang), mc_code)
             cur_gp = str(self.profiles.get(self.sel, {}).get("gpu_preset", "") or "")
             ag_cb.setCurrentIndex(modes.index(cur_gp) if cur_gp in modes else 0)
             def _on_gp_change(idx_c):
@@ -775,11 +816,11 @@ class HubWindow(QMainWindow):
                 if vm: po["gpu_preset"] = vm
                 else: po.pop("gpu_preset", None)
                 (Path.home() / ".config/xmx-manager/games_v8.json").write_text(json.dumps(self.profiles, indent=2))
-                self.sig.log.emit(f"Auto-GPU [{self.sel}]: {PRESET_LABELS.get(vm, ('', ''))[li]}")
+                self.sig.log.emit(f"Auto-GPU [{self.sel}]: {get_preset_display_name(vm, self.lang)}")
             ag_cb.currentIndexChanged.connect(_on_gp_change)
             ag_top.addWidget(ag_lbl); ag_top.addStretch(); ag_top.addWidget(ag_cb)
             ag_v.addLayout(ag_top)
-            st_txt = f"Auto-GPU: {self.gpu_watcher.active_game_name} -> {PRESET_LABELS.get(self.gpu_watcher.active_preset, ('', ''))[li]}" if getattr(self, "gpu_watcher", None) and self.gpu_watcher.active_appid else ("Auto-GPU: Oczekiwanie na grę (Standby)" if self.lang == "pl" else "Auto-GPU: Standby (watching game processes)")
+            st_txt = f"Auto-GPU: {self.gpu_watcher.active_game_name} -> {get_preset_display_name(self.gpu_watcher.active_preset, self.lang)}" if getattr(self, "gpu_watcher", None) and self.gpu_watcher.active_appid else ("Auto-GPU: Oczekiwanie na grę (Standby)" if self.lang == "pl" else "Auto-GPU: Standby (watching game processes)")
             self.auto_gpu_status_lbl = QLabel(st_txt)
             self.auto_gpu_status_lbl.setStyleSheet("color: #10B981; font-size: 11px; font-weight: 600;")
             ag_bot = QHBoxLayout()
@@ -789,6 +830,72 @@ class HubWindow(QMainWindow):
             self.reset_profile_btn.clicked.connect(self._reset_current_game_profile)
             ag_bot.addWidget(self.reset_profile_btn)
             ag_v.addLayout(ag_bot)
+            ag_cl = QHBoxLayout()
+            cl_lbl = QLabel("Skopiuj ustawienia z profilu:" if self.lang == "pl" else "Clone Settings From Profile:")
+            cl_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
+            cl_cb = QComboBox(); cl_cb.setMinimumWidth(210)
+            _gnames = {aid: nm for aid, nm, _, _ in getattr(self, "games", [])}
+            for pk, pv in self.profiles.items():
+                if pk.startswith("_") or pk == self.sel or not isinstance(pv, dict):
+                    continue
+                pname = ("GLOBAL (Domyślny)" if self.lang == "pl" else "GLOBAL (Default)") if pk == "GLOBAL" else str(_gnames.get(pk) or pv.get("name") or pk)
+                cl_cb.addItem(pname, pk)
+            b_cl = QPushButton("Klonuj" if self.lang == "pl" else "Clone")
+            b_cl.setObjectName("GlassBtn"); b_cl.setMinimumHeight(26)
+            b_cl.setEnabled(cl_cb.count() > 0)
+            def _do_clone():
+                import copy as _cp
+                src_k = cl_cb.currentData()
+                src_obj = self.profiles.get(src_k) if src_k else None
+                if isinstance(src_obj, dict):
+                    dst_obj = self.profiles.setdefault(self.sel, {"env": {}})
+                    dst_obj["env"] = _cp.deepcopy(src_obj.get("env", {}))
+                    if "args" in src_obj: dst_obj["args"] = list(src_obj["args"])
+                    else: dst_obj.pop("args", None)
+                    if "gpu_preset" in src_obj: dst_obj["gpu_preset"] = src_obj["gpu_preset"]
+                    else: dst_obj.pop("gpu_preset", None)
+                    (Path.home() / ".config/xmx-manager/games_v8.json").write_text(json.dumps(self.profiles, indent=2))
+                    inject_proton({**self.profiles, "_active_game": self.sel})
+                    self.sig.log.emit(f"Sklonowano ustawienia z {cl_cb.currentText()}" if self.lang == "pl" else f"Cloned settings from {cl_cb.currentText()}")
+                    self._render_tab()
+            b_cl.clicked.connect(_do_clone)
+            ag_cl.addWidget(cl_lbl); ag_cl.addStretch(); ag_cl.addWidget(cl_cb); ag_cl.addWidget(b_cl)
+            ag_v.addLayout(ag_cl)
+            ag_sc = QHBoxLayout()
+            sc_lbl = QLabel("Szybkie scenariusze 1-klik:" if self.lang == "pl" else "One-Click Scenario Presets:")
+            sc_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
+            def _apply_scenario(sc_key):
+                po = self.profiles.setdefault(self.sel, {"env": {}})
+                pe = po.setdefault("env", {})
+                if sc_key == "comp":
+                    pe.update({"XESS": "auto", "XESS_LL": "1"})
+                    pe.pop("XESS_FG", None)
+                    po["gpu_preset"] = "oc"; po["scenario"] = "comp"
+                    t_msg = "Competitive / Max FPS (XeLL + OC)"
+                elif sc_key == "fg":
+                    pe.update({"XESS": "auto", "XESS_FG": "3", "XESS_LL": "1"})
+                    po["gpu_preset"] = "bal"; po["scenario"] = "fg"
+                    t_msg = "Ultra Quality + XeFG 3x"
+                else:
+                    pe.update({"XESS": "auto", "GS_ENABLE": "1", "GS_HZ": "60"})
+                    po["gpu_preset"] = "eco"; po["scenario"] = "eco"
+                    t_msg = "Quiet / Eco 60 FPS"
+                (Path.home() / ".config/xmx-manager/games_v8.json").write_text(json.dumps(self.profiles, indent=2))
+                inject_proton({**self.profiles, "_active_game": self.sel})
+                self.sig.log.emit(f"Zastosowano scenariusz: {t_msg}" if self.lang == "pl" else f"Applied scenario: {t_msg}")
+                self._render_tab()
+
+            ag_sc.addWidget(sc_lbl); ag_sc.addStretch()
+            for sk, sl_pl, sl_en in [
+                ("comp", "Max FPS / Competitive", "Max FPS / Competitive"),
+                ("fg", "Ultra + XeFG 3x", "Ultra + XeFG 3x"),
+                ("eco", "Cichy / Eco 60Hz", "Quiet / Eco 60Hz"),
+            ]:
+                bs = QPushButton(sl_pl if self.lang == "pl" else sl_en)
+                bs.setObjectName("TabBtn"); bs.setMinimumHeight(26); bs.setCursor(Qt.CursorShape.PointingHandCursor); bs.setProperty("active", "true" if self.profiles.get(self.sel, {}).get("scenario") == sk else "false")
+                bs.clicked.connect(lambda _, k=sk: _apply_scenario(k))
+                ag_sc.addWidget(bs)
+            ag_v.addLayout(ag_sc)
             self.c_lay.addWidget(ag_card)
             if self.sel != "GLOBAL":
                 mi = get_game_maintenance_info(self.sel)
@@ -820,64 +927,169 @@ class HubWindow(QMainWindow):
             ent.setText(" ".join([a for a in args if a not in [x[0] for x in PREDEFINED_ARGS]]))
             bs = QPushButton("Zapisz"); bs.setObjectName("PrimaryBtn"); bs.clicked.connect(lambda: self._save_args(ent.text()))
             cr.addWidget(ent, 1); cr.addWidget(bs); self.c_lay.addLayout(cr)
+            cmd_card = QFrame(); cmd_card.setObjectName("GlassTile")
+            cv = QVBoxLayout(cmd_card); cv.setContentsMargins(14, 10, 14, 10); cv.setSpacing(6)
+            ch = QHBoxLayout()
+            clbl = QLabel("Podgląd wygenerowanej komendy startowej na żywo:" if self.lang == "pl" else "Live Generated Launch Command Preview:")
+            clbl.setStyleSheet("color: #38BDF8; font-weight: 700; font-size: 12px;")
+            b_cpc = QPushButton("Kopiuj" if self.lang == "pl" else "Copy")
+            b_cpc.setObjectName("GlassBtn"); b_cpc.setMinimumHeight(26)
+            ch.addWidget(clbl); ch.addStretch(); ch.addWidget(b_cpc)
+            cv.addLayout(ch)
+            cmd_box = QLineEdit()
+            cmd_box.setReadOnly(True)
+            cmd_box.setText(build_launch_string(self.sel, self.profiles))
+            cmd_box.setStyleSheet("font-family: monospace; font-size: 11px; color: #A7F3D0;")
+            b_cpc.clicked.connect(lambda: (QApplication.clipboard().setText(cmd_box.text()), self.sig.log.emit("Skopiowano komendę startową!" if self.lang == "pl" else "Copied launch command!")))
+            cv.addWidget(cmd_box)
+            self.c_lay.addWidget(cmd_card)
         elif self.active_tab == "HUD":
-            for k, v, t, d in [
-                ("MAKO_OSD","1","Powiadomienie Mako OSD przy starcie","Dymek z aktywnymi warstwami po odpaleniu gry"),
-                ("XMX_WATERMARK","1","Znak wodny w grze (TYLKO gdy XMX + Per-Game OK)",("Zielony napis w rogu potwierdzający profil gry i mnożnik FG" if self.lang == "pl" else "Green corner badge verifying active game profile & FG multiplier")),
-                ("MANGOHUD","1","Włącz nakładkę MangoHud","Licznik FPS i statystyki w grze"),
-                ("MH_FULL","1","MangoHud: Pełne metryki GPU/CPU/VRAM/Temp/Watt","Taktowanie GPU, pobór mocy W, temperatura, CPU, RAM i VRAM"),
-                ("MH_GRAPH","1","MangoHud: Wykres płynności klatek (Frametime Graph)","Pokazuje wykres czasu klatek na żywo"),
-                ("MH_HORIZ","1","MangoHud: Kompaktowy pasek poziomy (Horizontal)","Układa statystyki w jednej poziomej linii u góry ekranu"),
-                ("MH_BASE_FPS","1","Pokaż dzielnik bazowego FPS (BASE_DIV_<N>)","Oznacza w znaku wodnym dzielnik mnożnika FG (klatki przed generowaniem = FPS / N)"),
-            ]:
-                self._add_tile(k, v, t, d, env, en)
+            pl = self.lang == "pl"
+            hc = QFrame(); hc.setObjectName("GlassTile")
+            hv = QVBoxLayout(hc); hv.setContentsMargins(14, 10, 14, 10); hv.setSpacing(8)
+            r1 = QHBoxLayout()
+            lbl_p = QLabel("Profil nakładki MangoHud:" if pl else "MangoHud Overlay Profile:")
+            lbl_p.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;")
+            cb_hp = QComboBox(); cb_hp.setMinimumWidth(260)
+            for pk, pinfo in BUILTIN_HUD_PROFILES.items():
+                cb_hp.addItem(pinfo["label_pl" if pl else "label_en"], f"builtin:{pk}")
+            for ck in sorted(load_custom_hud_profiles().keys()):
+                cb_hp.addItem(f"Custom: {ck}", f"custom:{ck}")
+            b_hp_load = QPushButton("Zastosuj profil" if pl else "Apply Profile"); b_hp_load.setObjectName("PrimaryBtn"); b_hp_load.setMinimumHeight(28)
+            def _apply_hud_prof():
+                sel_p = cb_hp.currentData() or ""
+                pdata = BUILTIN_HUD_PROFILES[sel_p[8:]]["env"] if sel_p.startswith("builtin:") else load_custom_hud_profiles().get(sel_p[7:], {})
+                if isinstance(pdata, dict):
+                    po = self.profiles.setdefault(self.sel, {"env": {}})
+                    pe = po.setdefault("env", {})
+                    for ek, ev in pdata.items():
+                        if ev != "": pe[ek] = str(ev)
+                        else: pe.pop(ek, None)
+                    (Path.home() / ".config/xmx-manager/games_v8.json").write_text(json.dumps(self.profiles, indent=2))
+                    inject_proton({**self.profiles, "_active_game": self.sel})
+                    self.sig.log.emit(f"Zastosowano profil HUD: {cb_hp.currentText()}" if pl else f"Applied HUD Profile: {cb_hp.currentText()}")
+                    self._render_tab()
+            b_hp_load.clicked.connect(_apply_hud_prof)
+            r1.addWidget(lbl_p); r1.addStretch(); r1.addWidget(cb_hp); r1.addWidget(b_hp_load)
+            hv.addLayout(r1)
+
+            r2 = QHBoxLayout()
+            in_hp = QLineEdit(); in_hp.setPlaceholderText("Nazwa własnego profilu HUD (np. Moje Benchmarki)..." if pl else "Custom HUD profile name (e.g. My Benchmarks)...")
+            b_hp_save = QPushButton("Zapisz jako własny" if pl else "Save Custom"); b_hp_save.setObjectName("GlassBtn"); b_hp_save.setMinimumHeight(28)
+            b_hp_del = QPushButton("Usuń" if pl else "Delete"); b_hp_del.setObjectName("GlassBtn"); b_hp_del.setMinimumHeight(28)
+            def _save_hud_prof():
+                ok, msg = save_custom_hud_profile(in_hp.text(), env)
+                self.sig.log.emit(msg)
+                if ok: self._render_tab()
+            def _del_hud_prof():
+                sel_p = cb_hp.currentData() or ""
+                if sel_p.startswith("custom:"):
+                    ok, msg = delete_custom_hud_profile(sel_p[7:])
+                    self.sig.log.emit(msg)
+                    if ok: self._render_tab()
+            b_hp_save.clicked.connect(_save_hud_prof); b_hp_del.clicked.connect(_del_hud_prof)
+            r2.addWidget(in_hp); r2.addWidget(b_hp_save); r2.addWidget(b_hp_del)
+            hv.addLayout(r2)
+
+            r3 = QHBoxLayout()
+            lbl_pos = QLabel("Pozycja na ekranie:" if pl else "Screen Position:")
+            lbl_pos.setStyleSheet("color: #94A3B8; font-size: 12px;")
+            cb_pos = QComboBox()
+            positions = ["top-left", "top-right", "top-center", "bottom-left", "bottom-right"]
+            cb_pos.addItems(positions)
+            cur_pos = str(env.get("MH_POS", "top-left"))
+            cb_pos.setCurrentIndex(positions.index(cur_pos) if cur_pos in positions else 0)
+            cb_pos.currentTextChanged.connect(lambda v: self._set_env("MH_POS", v, False))
+            lbl_fnt = QLabel("Czcionka (px):" if pl else "Font Size (px):")
+            lbl_fnt.setStyleSheet("color: #94A3B8; font-size: 12px;")
+            cb_fnt = QComboBox()
+            fonts = ["16", "18", "20", "22", "24", "28"]
+            cb_fnt.addItems(fonts)
+            cur_fnt = str(env.get("MH_FONT", "20"))
+            cb_fnt.setCurrentIndex(fonts.index(cur_fnt) if cur_fnt in fonts else 2)
+            cb_fnt.currentTextChanged.connect(lambda v: self._set_env("MH_FONT", v, False))
+            r3.addWidget(lbl_pos); r3.addWidget(cb_pos); r3.addSpacing(16); r3.addWidget(lbl_fnt); r3.addWidget(cb_fnt); r3.addStretch()
+            hv.addLayout(r3)
+            self.c_lay.addWidget(hc)
+
+            eff_env = dict(env)
+            eff_env.setdefault("MH_FPS", "1")
+            eff_env.setdefault("MH_FRAMETIME", "1")
+            if eff_env.get("MH_FULL") == "1":
+                for fk in ("MH_GPU_CORE", "MH_GPU_TEMP_PWR", "MH_VRAM", "MH_CPU", "MH_RAM"):
+                    eff_env.setdefault(fk, "1")
+            mc_card = QFrame(); mc_card.setObjectName("GlassTile")
+            mv = QVBoxLayout(mc_card); mv.setContentsMargins(14, 10, 14, 10); mv.setSpacing(6)
+            m_hdr = QLabel("Widoczne elementy w MangoHud (zaznacz, co ma być wyświetlane):" if pl else "Visible MangoHud Metrics (check what you want to see on screen):")
+            m_hdr.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;")
+            mv.addWidget(m_hdr)
+            grid = QGridLayout(); grid.setHorizontalSpacing(18); grid.setVerticalSpacing(6)
+            for idx_t, (k, v, t_pl, t_en, d_pl, d_en) in enumerate(HUD_METRIC_TILES):
+                cb = QCheckBox(t_pl if pl else t_en)
+                cb.setToolTip(d_pl if pl else d_en)
+                cb.setChecked(str(eff_env.get(k, "")) == v)
+                cb.setEnabled(en)
+                cb.setStyleSheet("color: #CBD5E1; font-size: 12px;")
+                cb.toggled.connect(lambda on, key=k, val=v: self._set_env(key, val if on else "", False))
+                grid.addWidget(cb, idx_t // 2, idx_t % 2)
+            mv.addLayout(grid)
+            self.c_lay.addWidget(mc_card)
         elif self.active_tab == "GAMESCOPE":
             import shutil
+            pl = (self.lang == "pl")
             has_gs = shutil.which("gamescope") is not None
             st_card = QFrame(); st_card.setObjectName("GlassTile")
             shl = QHBoxLayout(st_card); shl.setContentsMargins(14, 10, 14, 10)
-            slbl = QLabel(("Status Gamescope: Zainstalowany w systemie" if self.lang == "pl" else "Gamescope Status: Installed") if has_gs else ("Status Gamescope: Nie wykryto (zainstaluj pakiet gamescope)" if self.lang == "pl" else "Gamescope Status: Not found (install gamescope package)"))
+            slbl = QLabel(("Status Gamescope: Zainstalowany w systemie" if pl else "Gamescope Status: Installed") if has_gs else ("Status Gamescope: Nie wykryto (zainstaluj pakiet gamescope)" if pl else "Gamescope Status: Not found (install gamescope package)"))
             slbl.setStyleSheet(f"font-weight: 700; font-size: 12px; color: {'#34D399' if has_gs else '#FBBF24'};")
-            shl.addWidget(slbl); shl.addStretch()
-            self.c_lay.addWidget(st_card)
+            shl.addWidget(slbl); shl.addStretch(); self.c_lay.addWidget(st_card)
 
-            pl = (self.lang == "pl")
-            for k, v, t, d in [
-                ("GS_ENABLE", "1", "Wlacz Gamescope (Valve Microcompositor)" if pl else "Enable Gamescope (Valve Microcompositor)", "Uruchamia gre wewnatrz izolowanego kompozytora Wayland/XWayland" if pl else "Runs the game inside an isolated Wayland/XWayland microcompositor"),
-                ("GS_BORDERLESS", "1", "Tryb okna bez ramki (-b) zamiast pelnego ekranu (-f)" if pl else "Borderless Window (-b) instead of Fullscreen (-f)", "Przydatne przy przelaczaniu Alt+Tab miedzy monitorami" if pl else "Useful for seamless Alt+Tab switching across monitors"),
-                ("GS_MANGOAPP", "1", "Natywny licznik FPS wewnatrz Gamescope (--mangoapp)" if pl else "Native FPS Overlay inside Gamescope (--mangoapp)", "Renderuje nakladke FPS bezposrednio na warstwie kompozytora" if pl else "Renders MangoHud directly on the compositor layer"),
-            ]:
-                self._add_tile(k, v, t, d, env, en)
-
-            # Karta wyboru rozdzielczosci, odswiezania Hz i skalowania FSR/NIS
             rc = QFrame(); rc.setObjectName("GlassTile")
             rv = QVBoxLayout(rc); rv.setContentsMargins(14, 12, 14, 12); rv.setSpacing(10)
-            r_row1 = QHBoxLayout(); r_row1.setSpacing(10)
-            l_res = QLabel("Rozdzielczosc wyjsciowa:" if self.lang == "pl" else "Output Resolution:")
-            l_res.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;")
-            cb_res = QComboBox(); cb_res.addItems(["native", "1080p", "1440p", "4k"]); cb_res.setMinimumWidth(115)
-            cb_res.setCurrentText(str(env.get("GS_RES", "native"))); cb_res.setEnabled(en)
-            cb_res.currentTextChanged.connect(lambda val: self._set_env("GS_RES", val, val != "native"))
+            r1 = QHBoxLayout(); r1.setSpacing(8)
+            cb_res = QComboBox(); cb_res.addItems(["native", "1080p", "1440p", "4k"]); cb_res.setCurrentText(str(env.get("GS_RES", "native"))); cb_res.setEnabled(en)
+            cb_res.currentTextChanged.connect(lambda v: self._set_env("GS_RES", v, v != "native"))
+            cb_in = QComboBox(); cb_in.addItems(["auto", "720p", "900p", "1080p", "1440p"]); cb_in.setCurrentText(str(env.get("GS_IN_RES", "auto"))); cb_in.setEnabled(en)
+            cb_in.currentTextChanged.connect(lambda v: self._set_env("GS_IN_RES", v, v != "auto"))
+            cb_hz = QComboBox(); cb_hz.addItems(["0 (Unlimited)", "60", "120", "144", "165", "240"]); cur_hz = str(env.get("GS_HZ", "0"))
+            cb_hz.setCurrentIndex(0 if cur_hz == "0" else (["0", "60", "120", "144", "165", "240"].index(cur_hz) if cur_hz in ("60", "120", "144", "165", "240") else 0)); cb_hz.setEnabled(en)
+            cb_hz.currentTextChanged.connect(lambda v: (lambda h: self._set_env("GS_HZ", h, h != "0"))(v.split()[0]))
+            for lbl_t, w_c in [("Wyjście (-W/-H):" if pl else "Output (-W/-H):", cb_res), ("Render (-w/-h):" if pl else "Render (-w/-h):", cb_in), ("Limit Hz:" if pl else "Refresh Hz:", cb_hz)]:
+                lb = QLabel(lbl_t); lb.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;"); r1.addWidget(lb); r1.addWidget(w_c)
+            r1.addStretch()
 
-            l_hz = QLabel("Limit Hz:" if self.lang == "pl" else "Refresh Limit (Hz):")
-            l_hz.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;")
-            cb_hz = QComboBox(); cb_hz.addItems(["0 (Unlimited)", "60", "120", "144", "165", "240"]); cb_hz.setMinimumWidth(125)
-            cur_hz = str(env.get("GS_HZ", "0"))
-            cb_hz.setCurrentIndex(0 if cur_hz == "0" else (["0", "60", "120", "144", "165", "240"].index(cur_hz) if cur_hz in ("60", "120", "144", "165", "240") else 0))
-            cb_hz.setEnabled(en)
-            cb_hz.currentTextChanged.connect(lambda val: (lambda h: self._set_env("GS_HZ", h, h != "0"))(val.split()[0]))
-            r_row1.addWidget(l_res); r_row1.addWidget(cb_res); r_row1.addSpacing(14); r_row1.addWidget(l_hz); r_row1.addWidget(cb_hz); r_row1.addStretch()
+            r2 = QHBoxLayout(); r2.setSpacing(8)
+            cb_flt = QComboBox(); cb_flt.addItems(["none", "fsr", "nis", "integer", "pixel", "linear"]); cb_flt.setCurrentText(str(env.get("GS_FILTER", "none"))); cb_flt.setEnabled(en)
+            cb_flt.currentTextChanged.connect(lambda v: self._set_env("GS_FILTER", v, v != "none"))
+            cb_shp = QComboBox(); cb_shp.addItems(["0", "4", "8", "12", "16", "20"]); cur_s = str(env.get("GS_SHARPNESS", "0"))
+            cb_shp.setCurrentText(cur_s if cur_s in ("0", "4", "8", "12", "16", "20") else "0"); cb_shp.setEnabled(en)
+            cb_shp.currentTextChanged.connect(lambda v: self._set_env("GS_SHARPNESS", v, v != "0"))
+            for lbl_t, w_c in [("Filtr (-F):" if pl else "Filter (-F):", cb_flt), ("Ostrość (--sharpness):" if pl else "Sharpness (0-20):", cb_shp)]:
+                lb = QLabel(lbl_t); lb.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;"); r2.addWidget(lb); r2.addWidget(w_c)
+            r2.addStretch()
+            rv.addLayout(r1); rv.addLayout(r2); self.c_lay.addWidget(rc)
 
-            r_row2 = QHBoxLayout(); r_row2.setSpacing(10)
-            l_flt = QLabel("Filtr skalowania (-F):" if self.lang == "pl" else "Upscaling Filter (-F):")
-            l_flt.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;")
-            cb_flt = QComboBox(); cb_flt.addItems(["none", "fsr", "nis"]); cb_flt.setMinimumWidth(115)
-            cb_flt.setCurrentText(str(env.get("GS_FILTER", "none"))); cb_flt.setEnabled(en)
-            cb_flt.currentTextChanged.connect(lambda val: self._set_env("GS_FILTER", val, val != "none"))
-            r_row2.addWidget(l_flt); r_row2.addWidget(cb_flt); r_row2.addStretch()
-
-            rv.addLayout(r_row1); rv.addLayout(r_row2)
-            self.c_lay.addWidget(rc)
+            gs_card = QFrame(); gs_card.setObjectName("GlassTile")
+            gv = QVBoxLayout(gs_card); gv.setContentsMargins(14, 10, 14, 10); gv.setSpacing(6)
+            g_hdr = QLabel("Opcje kompozytora Gamescope:" if pl else "Gamescope Compositor Flags:")
+            g_hdr.setStyleSheet("color: #E2E8F0; font-weight: 700; font-size: 12px;"); gv.addWidget(g_hdr)
+            gs_grid = QGridLayout(); gs_grid.setHorizontalSpacing(18); gs_grid.setVerticalSpacing(6)
+            gs_opts = [
+                ("GS_ENABLE", "Włącz Gamescope (Microcompositor)" if pl else "Enable Gamescope (Microcompositor)"),
+                ("GS_BORDERLESS", "Okno bez ramki (-b)" if pl else "Borderless Window (-b)"),
+                ("GS_HDR", "Wyjście HDR10 (--hdr-enabled)" if pl else "HDR10 Output (--hdr-enabled)"),
+                ("GS_HDR_ITM", "Konwersja SDR -> HDR (--hdr-itm-enable)" if pl else "SDR -> HDR Tone Mapping (--hdr-itm-enable)"),
+                ("GS_VRR", "Adaptive Sync / VRR (--adaptive-sync)" if pl else "Adaptive Sync / VRR (--adaptive-sync)"),
+                ("GS_GRAB_CURSOR", "Przechwyć kursor (--force-grab-cursor)" if pl else "Force Grab Cursor (--force-grab-cursor)"),
+                ("GS_TEARING", "Niskie opóźnienie (--immediate-flips)" if pl else "Low Latency Flips (--immediate-flips)"),
+                ("GS_MANGOAPP", "Licznik FPS (--mangoapp)" if pl else "Gamescope FPS Overlay (--mangoapp)"),
+            ]
+            for i_g, (k, t_lbl) in enumerate(gs_opts):
+                cb = QCheckBox(t_lbl); cb.setChecked(str(env.get(k, "")) == "1"); cb.setEnabled(en)
+                cb.setStyleSheet("color: #CBD5E1; font-size: 12px;")
+                cb.toggled.connect(lambda on, key=k: self._set_env(key, "1" if on else "", False))
+                gs_grid.addWidget(cb, i_g // 2, i_g % 2)
+            gv.addLayout(gs_grid); self.c_lay.addWidget(gs_card)
         self.c_lay.addStretch()
 
     def _tog_arg(self, a, st):
@@ -921,7 +1133,6 @@ class HubWindow(QMainWindow):
         dlg.exec()
 
     def _play(self): subprocess.Popen(["xdg-open", f"steam://rungameid/{self.sel}"])
-    def _test_mako(self): send_mako_osd("Intel Arc Liquid Hub", "Powiadomienia Mako OSD działają!"); self.sig.log.emit("Wysłano test Mako OSD.")
     def _clear_cache(self): self.sig.log.emit(f"Wyczyszczono shader cache ({clear_shader_cache(self.sel)}) dla: {self.sel}")
     def _fetch_gh(self, force):
         try: self.tag, self.url, c = fetch_latest(force=force); self.sig.gh.emit(self.tag, c)

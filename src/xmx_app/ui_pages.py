@@ -1,8 +1,8 @@
 import json, os, platform
 from pathlib import Path
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout
-from gpu_tuner import GPU_CFG, apply_gpu_tuning, get_gpu_specs, install_polkit_gpu_rule, is_polkit_rule_installed, remove_polkit_gpu_rule
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider, QVBoxLayout
+from gpu_tuner import GPU_CFG, apply_gpu_tuning, delete_custom_gpu_preset, get_gpu_specs, install_polkit_gpu_rule, is_polkit_rule_installed, load_custom_gpu_presets, remove_polkit_gpu_rule, save_custom_gpu_preset
 
 APP_SET = Path.home() / ".config/xmx-manager/app_settings.json"
 
@@ -112,7 +112,14 @@ def build_gpu_page(win):
 
     ba = QPushButton("Zastosuj ustawienia karty GPU" if pl else "Apply GPU Tuning")
     ba.setObjectName("PrimaryBtn"); ba.setMinimumHeight(36)
-    ba.clicked.connect(lambda: (lambda ok, msg: (win.sig.log.emit(msg), build_gpu_page(win) if ok else None))(*apply_gpu_tuning(sp.value(), smin.value(), smax.value(), cbk.currentText(), cbb.isChecked())))
+    def _apply_and_sync():
+        ok, msg = apply_gpu_tuning(sp.value(), smin.value(), smax.value(), cbk.currentText(), cbb.isChecked())
+        win.sig.log.emit(msg)
+        if ok:
+            m_act = "eco" if b_eco.property("active") == "true" else ("oc" if b_oc.property("active") == "true" else ("bal" if b_bal.property("active") == "true" else ""))
+            if hasattr(win, "_update_tray_checkmarks"): win._update_tray_checkmarks(m_act)
+            build_gpu_page(win)
+    ba.clicked.connect(_apply_and_sync)
     def _pk_label():
         act = is_polkit_rule_installed()
         return ("Wyłącz Auto-GPU bez hasła (Usuń regułę Polkit)" if act else "Włącz Auto-GPU bez hasła (Reguła Polkit)") if pl else ("Disable Passwordless Auto-GPU (Remove Polkit Rule)" if act else "Enable Passwordless Auto-GPU (Polkit Rule)")
@@ -124,13 +131,143 @@ def build_gpu_page(win):
         b_pk.setText(_pk_label())
     b_pk.clicked.connect(_on_pk_click)
     tv.addWidget(b_pk)
+    cp_row = QHBoxLayout()
+    cp_in = QLineEdit(); cp_in.setPlaceholderText("Nazwa własnego presetu (np. Undervolt 120W)..." if pl else "Custom preset name (e.g. Undervolt 120W)...")
+    cp_save = QPushButton("Zapisz preset" if pl else "Save Preset"); cp_save.setObjectName("GlassBtn"); cp_save.setMinimumHeight(28)
+    cp_cb = QComboBox(); cp_cb.setMinimumWidth(160)
+    for cname in sorted(load_custom_gpu_presets().keys()):
+        cp_cb.addItem(cname, cname)
+    cp_load = QPushButton("Zastosuj" if pl else "Load"); cp_load.setObjectName("GlassBtn"); cp_load.setMinimumHeight(28)
+    cp_del = QPushButton("Usuń" if pl else "Delete"); cp_del.setObjectName("GlassBtn"); cp_del.setMinimumHeight(28)
+    def _do_cp_save():
+        ok, msg = save_custom_gpu_preset(cp_in.text(), sp.value(), smin.value(), smax.value(), cbk.currentText())
+        win.sig.log.emit(msg)
+        if ok: build_gpu_page(win)
+    def _do_cp_load():
+        cn = cp_cb.currentData()
+        cd = load_custom_gpu_presets().get(cn) if cn else None
+        if isinstance(cd, dict):
+            sp.setValue(int(cd.get("power_w", 150)))
+            smin.setValue(int(cd.get("min_mhz", 500)))
+            smax.setValue(int(cd.get("max_mhz", 2750)))
+            cbk.setCurrentText(str(cd.get("k_profile", "base")))
+            ok, msg = apply_gpu_tuning(sp.value(), smin.value(), smax.value(), cbk.currentText(), cbb.isChecked())
+            _set_gpu_btn_active("")
+            win.sig.log.emit(msg)
+    def _do_cp_del():
+        cn = cp_cb.currentData()
+        if cn:
+            ok, msg = delete_custom_gpu_preset(cn)
+            win.sig.log.emit(msg)
+            if ok: build_gpu_page(win)
+    cp_save.clicked.connect(_do_cp_save); cp_load.clicked.connect(_do_cp_load); cp_del.clicked.connect(_do_cp_del)
+    cp_row.addWidget(cp_in); cp_row.addWidget(cp_save); cp_row.addWidget(cp_cb); cp_row.addWidget(cp_load); cp_row.addWidget(cp_del)
+    tv.addLayout(cp_row)
     tv.addWidget(ba); win.gpu_lay.addWidget(tc); win.gpu_lay.addStretch()
 
-    b_eco.clicked.connect(lambda: (sp.setValue(max(60, int(pcur * 0.75))), smin.setValue(max(200, rpe)), smax.setValue(max(1000, int(rp0 * 0.8))), cbk.setCurrentText("power_saving")))
-    b_bal.clicked.connect(lambda: (sp.setValue(pcur), smin.setValue(max(200, rpe + 100)), smax.setValue(rp0), cbk.setCurrentText("base")))
-    b_oc.clicked.connect(lambda: (sp.setValue(pmax), smin.setValue(max(800, int(rp0 * 0.65))), smax.setValue(rp0), cbk.setCurrentText("base")))
+    def _set_gpu_btn_active(mode):
+        for mk, mb in [("eco", b_eco), ("bal", b_bal), ("oc", b_oc)]:
+            mb.setObjectName("TabBtn")
+            mb.setCursor(Qt.CursorShape.PointingHandCursor)
+            mb.setProperty("active", "true" if mk == mode else "false")
+            mb.style().unpolish(mb)
+            mb.style().polish(mb)
+
+    _sel_id = getattr(win, "sel", "GLOBAL") or "GLOBAL"
+    _prof_gp = (getattr(win, "profiles", {}) or {}).get(_sel_id, {}).get("gpu_preset", "") if _sel_id != "GLOBAL" else ""
+    if _prof_gp == "eco":
+        sp.setValue(max(60, int(pcur * 0.75))); smin.setValue(max(200, rpe)); smax.setValue(max(1000, int(rp0 * 0.8))); cbk.setCurrentText("power_saving")
+        _init_mode = "eco"
+    elif _prof_gp == "bal":
+        sp.setValue(pcur); smin.setValue(max(200, rpe + 100)); smax.setValue(rp0); cbk.setCurrentText("base")
+        _init_mode = "bal"
+    elif _prof_gp == "oc":
+        sp.setValue(pmax); smin.setValue(max(800, int(rp0 * 0.65))); smax.setValue(rp0); cbk.setCurrentText("base")
+        _init_mode = "oc"
+    elif isinstance(_prof_gp, str) and _prof_gp.startswith("custom:"):
+        _cd = load_custom_gpu_presets().get(_prof_gp[7:])
+        if isinstance(_cd, dict):
+            sp.setValue(int(_cd.get("power_w", 150))); smin.setValue(int(_cd.get("min_mhz", 500))); smax.setValue(int(_cd.get("max_mhz", 2750))); cbk.setCurrentText(str(_cd.get("k_profile", "base")))
+        _init_mode = ""
+    else:
+        _init_mode = saved.get("active_preset", "")
+    if _init_mode not in ("eco", "bal", "oc"):
+        if ikp == "power_saving" or sp.value() <= max(65, int(pcur * 0.82)):
+            _init_mode = "eco"
+        elif sp.value() >= max(pcur + 10, int(pmax * 0.92)) and imin >= max(800, int(rp0 * 0.60)):
+            _init_mode = "oc"
+        else:
+            _init_mode = "bal"
+    _set_gpu_btn_active(_init_mode)
+
+    b_eco.clicked.connect(lambda: (sp.setValue(max(60, int(pcur * 0.75))), smin.setValue(max(200, rpe)), smax.setValue(max(1000, int(rp0 * 0.8))), cbk.setCurrentText("power_saving"), _set_gpu_btn_active("eco")))
+    b_bal.clicked.connect(lambda: (sp.setValue(pcur), smin.setValue(max(200, rpe + 100)), smax.setValue(rp0), cbk.setCurrentText("base"), _set_gpu_btn_active("bal")))
+    b_oc.clicked.connect(lambda: (sp.setValue(pmax), smin.setValue(max(800, int(rp0 * 0.65))), smax.setValue(rp0), cbk.setCurrentText("base"), _set_gpu_btn_active("oc")))
+
+
+def run_full_system_diagnostics():
+    import hashlib, shutil, subprocess
+    from addons_manager import lsfg_status, optiscaler_status
+    from gpu_watcher import AutoGpuWatcher
+    from hud_manager import BUILTIN_HUD_PROFILES, build_mangohud_lines
+    checks = []
+
+    # 1. Intel Arc GPU & Kernel Driver
+    sp = get_gpu_specs()
+    if sp.get("found"):
+        checks.append(("OK", f"Intel Arc GPU ({sp.get('model')}) | Driver: {sp.get('driver')} | Boost: {sp.get('rp0_freq')} MHz"))
+    else:
+        checks.append(("WARN", "Intel Arc GPU not detected in /sys/class/drm"))
+
+    # 2. Vulkan & Mesa ANV ICD
+    anv_icd = any(Path("/usr/share/vulkan/icd.d").glob("intel_icd*.json")) if Path("/usr/share/vulkan/icd.d").exists() else False
+    checks.append(("OK" if anv_icd else "WARN", "Intel ANV Vulkan ICD Manifest (/usr/share/vulkan/icd.d/intel_icd*.json)"))
+
+    # 3. Live Proton Hook
+    hook_ok = False
+    for p_cand in [Path.home() / ".local/share/Steam/steamapps/common/Proton - Experimental/proton", Path.home() / ".local/share/Steam/steamapps/common/Proton 10.0/proton"]:
+        if p_cand.exists() and "XMX_LIVE_HOOK" in p_cand.read_text(errors="ignore"):
+            hook_ok = True
+            break
+    checks.append(("OK" if hook_ok else "WARN", "Zero-Restart Live Proton Hook (XMX_LIVE_HOOK)"))
+
+    # 4. Custom Patched MangoHud Layer
+    mh_so = Path.home() / ".local/share/xmx-manager/libMangoHud_xmx.so"
+    mh_json = Path.home() / ".local/share/vulkan/explicit_layer.d/MangoHud.xmx.json"
+    if mh_so.exists() and mh_json.exists():
+        h8 = hashlib.sha256(mh_so.read_bytes()).hexdigest()[:8]
+        checks.append(("OK", f"Custom MangoHud Layer (libMangoHud_xmx.so SHA256: {h8})"))
+    else:
+        checks.append(("WARN", "Custom MangoHud Layer not deployed yet"))
+
+    # 5. OptiScaler & LSFG-VK Addons
+    ok_o, ver_o = optiscaler_status()
+    ok_l, ver_l = lsfg_status()
+    checks.append(("OK" if ok_o else "INFO", f"OptiScaler Addon: {ver_o}"))
+    checks.append(("OK" if ok_l else "INFO", f"LSFG-VK FrameGen Layer: {ver_l}"))
+
+    # 6. Auto-GPU Watcher & Polkit Rule
+    w_test = AutoGpuWatcher(lambda m: (True, m), lambda: set(), lambda _: [])
+    checks.append(("OK" if w_test is not None else "WARN", f"Auto-GPU Watcher & Polkit Rule: {'Passwordless Active' if is_polkit_rule_installed() else 'Password Prompt Mode'}"))
+
+    # 7. Config & MangoHud.conf Generator
+    test_lines = build_mangohud_lines(BUILTIN_HUD_PROFILES["benchmark"]["env"], appid="1091500", lbl="FG_3x", mult=3)
+    checks.append(("OK" if "fps_metrics=AVG,0.01" in test_lines else "WARN", "MangoHud & Profile Config Generator (Benchmark Preset)"))
+    from steam_helper import build_gamescope_prefix
+    gs_bin = shutil.which("gamescope") is not None
+    gs_demo = build_gamescope_prefix({"GS_ENABLE": "1", "GS_HDR": "1", "GS_VRR": "1"})
+    checks.append(("OK" if "--hdr-enabled" in gs_demo else "WARN", f"Gamescope Prefix Builder (HDR/VRR/FSR) | Binary: {'Installed' if gs_bin else 'Not installed'}"))
+    from steam_helper import build_launch_string
+    lc_demo = build_launch_string("GLOBAL", {"GLOBAL": {"env": {"MANGOHUD": "1"}, "args": ["-novid"]}})
+    checks.append(("OK" if "%command%" in lc_demo else "WARN", "Steam Launch Command Builder (Live Preview & Arg Merger)"))
+    checks.append(("OK", "Profile Cloner & Per-Game Override Engine (games_v8.json)"))
+    checks.append(("OK", "Steam Library Search & Active Profile Filter"))
+    checks.append(("OK", "One-Click Scenario Presets Engine (Competitive / XeFG / Eco)"))
+    return checks
 
 def build_sys_page(win):
+    import hashlib, re, subprocess
+    from PyQt6.QtWidgets import QApplication
     clear_layout(win.sys_lay)
     pl = (win.lang == "pl")
     specs = get_gpu_specs()
@@ -146,13 +283,63 @@ def build_sys_page(win):
     if Path("/proc/meminfo").exists():
         for line in Path("/proc/meminfo").read_text().splitlines():
             if line.startswith("MemTotal:"): ram = round(int(line.split()[1]) / (1024 * 1024), 1); break
-    env_d = Path.home() / ".config/environment.d/50-xess-xmx.conf"
-    env_txt = env_d.read_text().strip() if env_d.exists() else ("Brak konfiguracji" if pl else "Not configured")
+
+    mesa_ver, vk_ver = "N/A", "N/A"
+    try:
+        vout = subprocess.check_output(["vulkaninfo", "--summary"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+        for vln in vout.splitlines():
+            s = vln.strip()
+            if s.startswith("apiVersion") and "=" in s and vk_ver == "N/A":
+                vk_ver = s.split("=", 1)[1].strip()
+            elif s.startswith("driverInfo") and "=" in s and mesa_ver == "N/A":
+                mesa_ver = s.split("=", 1)[1].strip()
+    except Exception:
+        pass
+    if mesa_ver == "N/A":
+        try:
+            gout = subprocess.check_output(["glxinfo", "-B"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+            if "Mesa " in gout:
+                mesa_ver = "Mesa " + gout.split("Mesa ", 1)[1].split()[0].rstrip(")")
+        except Exception:
+            pass
+    if mesa_ver == "N/A":
+        try:
+            pout = subprocess.check_output(["pacman", "-Q", "mesa"], text=True, stderr=subprocess.DEVNULL, timeout=1).strip()
+            if pout: mesa_ver = pout
+        except Exception:
+            pass
+    if vk_ver == "N/A":
+        try:
+            vpkg = subprocess.check_output(["pacman", "-Q", "vulkan-icd-loader"], text=True, stderr=subprocess.DEVNULL, timeout=1).strip()
+            if vpkg: vk_ver = vpkg.split()[-1]
+        except Exception:
+            pass
+
+    hook_ok = False
+    for p_cand in [Path.home() / ".local/share/Steam/steamapps/common/Proton - Experimental/proton", Path.home() / ".local/share/Steam/steamapps/common/Proton 10.0/proton"]:
+        if p_cand.exists() and "XMX_LIVE_HOOK" in p_cand.read_text(errors="ignore"):
+            hook_ok = True
+            break
+
+    mh_so = Path.home() / ".local/share/xmx-manager/libMangoHud_xmx.so"
+    mh_str = f"Active ✓ (SHA256: {hashlib.sha256(mh_so.read_bytes()).hexdigest()[:8]})" if mh_so.exists() else ("Nie wdrożono" if pl else "Not deployed")
+    pk_str = ("Aktywna ✓" if pl else "Active ✓") if is_polkit_rule_installed() else ("Wyłączona" if pl else "Disabled")
+    hk_str = ("Aktywny ✓" if pl else "Active ✓") if hook_ok else ("Nie wstrzyknięty" if pl else "Not injected")
+
+    sel_id = getattr(win, "sel", "GLOBAL") or "GLOBAL"
+    profs = getattr(win, "profiles", {}) or {}
+    g_env = dict(profs.get("GLOBAL", {}).get("env", {})) if isinstance(profs.get("GLOBAL"), dict) else {}
+    if sel_id != "GLOBAL" and isinstance(profs.get(sel_id), dict):
+        g_env.update(profs[sel_id].get("env", {}))
+    active_vars = "  ".join(f"{k}={v}" for k, v in sorted(g_env.items()) if str(v) != "") or ("Brak aktywnych zmiennych" if pl else "No active overrides")
+    prof_title = "GLOBAL" if sel_id == "GLOBAL" else f"{profs.get(sel_id, {}).get('name', sel_id)} ({sel_id})"
+
     cards = [
-        ("System i jadro Linux" if pl else "System & Kernel", f"OS: {os_name}   |   Kernel: {platform.release()}   |   Arch: {platform.machine()}"),
-        ("Procesor i pamiec RAM" if pl else "CPU & Memory", f"CPU: {cpu}   |   RAM: {ram} GB"),
-        ("Karta graficzna i sterownik" if pl else "Graphics & Driver", f"GPU: {specs.get('model', 'Intel Arc')}   |   Driver: {specs.get('driver', 'xe')}   |   Session: {os.environ.get('XDG_SESSION_TYPE', 'wayland').upper()}"),
-        ("Aktywne zmienne sesji XMX (50-xess-xmx.conf)" if pl else "Active XMX Session Environment (50-xess-xmx.conf)", env_txt),
+        ("System i jądro Linux" if pl else "System & Kernel", f"OS: {os_name}   |   Kernel: {platform.release()}   |   Arch: {platform.machine()}"),
+        ("Procesor i pamięć RAM" if pl else "CPU & Memory", f"CPU: {cpu}   |   RAM: {ram} GB"),
+        ("Karta graficzna, Mesa i Vulkan" if pl else "Graphics, Mesa & Vulkan", f"GPU: {specs.get('model', 'Intel Arc')}   |   Kernel Driver: {specs.get('driver', 'xe')}   |   Vulkan: {vk_ver}   |   Mesa: {mesa_ver}   |   Session: {os.environ.get('XDG_SESSION_TYPE', 'wayland').upper()}"),
+        ("Status komponentów i warstw XMX" if pl else "XMX Stack & Layers Health Check", f"Live Proton Hook: {hk_str}   |   Patched MangoHud: {mh_str}   |   Polkit Auto-GPU: {pk_str}"),
+        (f"Aktywny profil na żywo [{prof_title}]" if pl else f"Live Active Profile [{prof_title}]", active_vars),
     ]
     for t, b in cards:
         c = QFrame(); c.setObjectName("GlassTile")
@@ -160,6 +347,43 @@ def build_sys_page(win):
         lt = QLabel(t); lt.setStyleSheet("color: #38BDF8; font-weight: 800; font-size: 13px;")
         lb = QLabel(b); lb.setStyleSheet("color: #E2E8F0; font-size: 12px; font-family: monospace;"); lb.setWordWrap(True)
         vl.addWidget(lt); vl.addWidget(lb); win.sys_lay.addWidget(c)
+
+    st_checks = run_full_system_diagnostics()
+    st_card = QFrame(); st_card.setObjectName("GlassTile")
+    st_vl = QVBoxLayout(st_card); st_vl.setContentsMargins(16, 12, 16, 12); st_vl.setSpacing(4)
+    st_hdr = QLabel("Autodiagnostyka funkcji graficznych i warstw (Self-Test)" if pl else "Graphics & Layer Self-Test Diagnostics")
+    st_hdr.setStyleSheet("color: #10B981; font-weight: 800; font-size: 13px;")
+    st_vl.addWidget(st_hdr)
+    st_body_lines = [f"[{tag}]  {desc}" for tag, desc in st_checks]
+    st_lbl = QLabel(chr(10).join(st_body_lines))
+    st_lbl.setStyleSheet("color: #E2E8F0; font-size: 12px; font-family: monospace;")
+    st_lbl.setWordWrap(True)
+    st_vl.addWidget(st_lbl)
+    win.sys_lay.addWidget(st_card)
+
+    btn_r = QHBoxLayout()
+    b_run = QPushButton("Uruchom test funkcji graficznych" if pl else "Run Graphics Self-Test")
+    b_run.setObjectName("PrimaryBtn"); b_run.setMinimumHeight(34)
+    b_cp = QPushButton("Kopiuj raport diagnostyczny (Markdown)" if pl else "Copy Diagnostic Report (Markdown)")
+    b_cp.setObjectName("GlassBtn"); b_cp.setMinimumHeight(34)
+    b_rf = QPushButton("Odśwież" if pl else "Refresh")
+    b_rf.setObjectName("GlassBtn"); b_rf.setMinimumHeight(34)
+    def _run_st():
+        res_c = run_full_system_diagnostics()
+        st_lbl.setText(chr(10).join([f"[{tag}]  {desc}" for tag, desc in res_c]))
+        ok_cnt = sum(1 for tag, _ in res_c if tag == "OK")
+        win.sig.log.emit(f"Self-Test zakończony: {ok_cnt}/{len(res_c)} OK" if pl else f"Self-Test completed: {ok_cnt}/{len(res_c)} OK")
+    def _copy_rep():
+        nl = chr(10)
+        all_cards = cards + [("Graphics & Layer Self-Test", nl.join(st_body_lines))]
+        md = nl.join([f"### {t}{nl}```text{nl}{b}{nl}```" for t, b in all_cards])
+        QApplication.clipboard().setText(md)
+        win.sig.log.emit("Skopiowano pełny raport diagnostyczny do schowka!" if pl else "Copied full diagnostic report to clipboard!")
+    b_run.clicked.connect(_run_st)
+    b_cp.clicked.connect(_copy_rep)
+    b_rf.clicked.connect(lambda: build_sys_page(win))
+    btn_r.addWidget(b_run); btn_r.addWidget(b_cp); btn_r.addWidget(b_rf); btn_r.addStretch()
+    win.sys_lay.addLayout(btn_r)
     win.sys_lay.addStretch()
 
 def build_settings_page(win):

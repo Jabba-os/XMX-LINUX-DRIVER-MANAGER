@@ -146,3 +146,36 @@ def install_lsfg_vk(log_cb=None):
         return True, f"Zainstalowano lsfg-vk {tag}!"
     except Exception as e:
         return False, f"Blad instalacji lsfg-vk: {e}"
+
+
+def uninstall_lsfg_vk(log_cb=None):
+    try:
+        if log_cb:
+            log_cb("Odinstalowywanie LSFG-VK...")
+        removed_any = False
+        for d, pat in [
+            (Path.home() / ".local/lib", "*lsfg*.so"),
+            (Path.home() / ".local/share/vulkan/implicit_layer.d", "*LS_frame_generation*.json"),
+        ]:
+            if d.exists():
+                for f in d.glob(pat):
+                    f.unlink(missing_ok=True)
+                    removed_any = True
+        vf = LSFG_DIR / "version.txt"
+        if vf.exists():
+            vf.unlink(missing_ok=True)
+            removed_any = True
+        if shutil.which("pacman") and shutil.which("pkexec"):
+            for pkg in ("lsfg-vk", "lsfg-vk-git"):
+                chk = subprocess.run(["pacman", "-Qi", pkg], capture_output=True)
+                if chk.returncode == 0:
+                    res = subprocess.run(["pkexec", "pacman", "-Rns", "--noconfirm", pkg], capture_output=True, text=True)
+                    if res.returncode == 0:
+                        removed_any = True
+                    else:
+                        return False, (res.stderr.strip() or f"Nie udało się usunąć pakietu {pkg}.")
+        if removed_any:
+            return True, "Odinstalowano LSFG-VK."
+        return False, "Nie znaleziono zainstalowanych plików LSFG-VK."
+    except Exception as e:
+        return False, f"Błąd odinstalowywania LSFG-VK: {e}"

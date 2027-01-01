@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.2.5-alpha] — 2027-01-01
+
+## What's New in `v0.2.5-alpha` (Complete `0.2.x` Feature Release Before `v0.3.0` Stabilization)
+
+- **Custom User-Saved GPU Presets & Two-Way Tray Sync (`gpu_tuner.py`, `gpu_watcher.py`, `ui_pages.py`):** Save named custom GPU presets (`TDP`, `Min Clock`, `Max Clock`, `Kernel Power Profile`), highlight the active preset button (`Silent / Eco`, `Balanced / Stock`, `Performance / OC`) in real time, and keep the **GPU** tab and **System Tray** (`✓`) synchronized in both directions.
+- **Custom MangoHud Overlay Configurator (`hud_manager.py` & `HUD` tab):** Built-in benchmark & compact profiles (`Minimal FPS`, `Benchmark Suite` with `1% Low` & frametime graph, `Compact Top Bar`, `Full Telemetry`), custom user HUD presets, screen position/font controls, and a compact 2-column grid of 14 individual metric checkboxes.
+- **Full Gamescope Compositor Suite (`steam_helper.py` & `Gamescope` tab):** Output resolution (`-W/-H`), internal render resolution (`-w/-h`), upscaling filters (`FSR`, `NIS`, `Integer`, `Pixel`, `Linear`), `--sharpness`, `--hdr-enabled`, `--hdr-itm-enable`, `--adaptive-sync` (VRR), `--force-grab-cursor`, and `--immediate-flips` in a clean 2-column grid.
+- **One-Click Scenario Presets, Clean Game-Name Cloner & Live Launch Preview (`Tweaks` & `Arguments`):** Highlighted one-click scenario presets (`Max FPS / Competitive`, `Ultra + XeFG 3x`, `Quiet / Eco 60Hz`), clean game-name profile cloning (`Clone Settings From Profile`), live game search & `Configured` filter in the sidebar, and a live read-only `%command%` preview with one-click copy in `Arguments`.
+- **Streamlined Single-Word Navigation & Addon Lifecycle (`XeSS`, `FrameGen`, `Tweaks`, `Arguments`, `HUD`, `Gamescope`):** Crisp single-word tabs, OptiScaler (`Proxy + Injector + Addon`) unified under `FrameGen`, one-click `Uninstall LSFG-VK` + dynamic `Reinstall / Update`, 14 predefined Steam launch flags, and removal of unused Mako options.
+- **Graphics & Layer Self-Test Diagnostics (`System Diagnostics`):** Live `Vulkan` & `Mesa` detection, active stack health checks, interactive **Run Graphics Self-Test (`[OK]`)** covering 11 subsystems, and one-click **Copy Diagnostic Report (Markdown)**.
+- **Automated Test Suite (`tests/test_v024.py` + `tests/test_v025.py`):** 23 automated unit and PyQt6 UI integration tests passing.
+
+---
+
 ## [v0.2.4-alpha] — 2027-01-01
 
 ## What's New & Verified in `v0.2.4-alpha`
