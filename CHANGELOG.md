@@ -2,10 +2,10 @@
 
 ## [v0.2.4-alpha] — 2027-01-01
 
-## What's New in `v0.2.4-alpha`
+## What's New & Verified in `v0.2.4-alpha`
 
 - **Background Auto-GPU Process Watcher (`#5` — `src/xmx_app/gpu_watcher.py`):** Polls `/proc` every 3 seconds for running game executables mapped to your Steam library, automatically applying per-game GPU tuning presets (`Eco / Power Saving`, `Balanced / Stock`, `Performance / OC`) on game launch and reverting to `GLOBAL` / `Balanced` when the game exits.
-- **One-Click Passwordless Auto-GPU (Polkit Rule Toggle):** Added an **Enable / Disable Passwordless Auto-GPU (Polkit Rule)** toggle button in the **GPU Tuning** tab (`wheel` & `sudo` group support for Arch/CachyOS, Fedora/Nobara, Ubuntu/Debian/Mint, and openSUSE) so background Auto-GPU switching works seamlessly without repeated `pkexec` password prompts.
+- **One-Click Passwordless Auto-GPU (Polkit Rule Toggle):** Added an **Enable / Disable Passwordless Auto-GPU (Polkit Rule)** toggle button in the **GPU Control OC** tab (`wheel` & `sudo` group support for Arch/CachyOS, Fedora/Nobara, Ubuntu/Debian/Mint, and openSUSE) so background Auto-GPU switching works seamlessly without repeated `pkexec` password prompts.
 - **Per-Game Auto-GPU Selector & Live Status Banner (`Tweaks & EnvVars`):** Added a dedicated **Per-Game Auto-GPU Profile** card with a live status badge (`Auto-GPU: <Game> -> <Preset>` / `Standby`) and optional system tray notifications (`Show tray notification on Auto-GPU profile switch` in **Settings**).
 - **Per-Game Profile Reset & JSON Backup/Restore:** Added a **Reset Game Profile / Reset GLOBAL Profile** button in `Tweaks & EnvVars` to clear overrides back to defaults, plus **Export / Restore Backup (JSON)** buttons in **Settings** (`games_v8.json`, `gpu_tuning.json`, `app_settings.json`).
 - **SHA256 Verification for Bundled `libMangoHud_xmx.so`:** `ensure_patched_mangohud()` now compares `SHA256` digests rather than file sizes alone so updated custom MangoHud layers deploy automatically.
@@ -13,7 +13,7 @@
 
 ---
 
-> **Testing Note:** Verified on **CachyOS (KDE Plasma 6 / Wayland)** with **AMD Ryzen 7 5800X + Intel Arc B570** (live process detection, automatic OC/Eco switching, Polkit passwordless rule toggle, and system tray notifications confirmed).
+> **Testing Note:** Live-verified on **CachyOS (KDE Plasma 6 / Wayland)** with **AMD Ryzen 7 5800X + Intel Arc B570** (automatic OC/Eco switching, Polkit passwordless rule toggle, and system tray notifications confirmed).
 
 ---
 
