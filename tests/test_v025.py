@@ -211,5 +211,14 @@ class TestV025CustomPresets(unittest.TestCase):
         eco_b2 = [b for b in win.findChildren(QPushButton) if "Silent / Eco" in b.text()][-1]
         self.assertEqual(eco_b2.property("active"), "true")
 
+
+    def test_optiscaler_nightly_channel_support(self):
+        import inspect
+        from addons_manager import install_optiscaler, optiscaler_status
+        sig = inspect.signature(install_optiscaler)
+        self.assertIn("channel", sig.parameters)
+        self.assertEqual(sig.parameters["channel"].default, "nightly")
+        self.assertTrue(callable(optiscaler_status))
+
 if __name__ == "__main__":
     unittest.main()

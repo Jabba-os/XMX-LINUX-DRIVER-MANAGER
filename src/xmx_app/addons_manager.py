@@ -62,44 +62,96 @@ def remove_optiscaler_from_game(appid):
             except Exception: pass
     return True, f"Usunieto pliki OptiScaler z {folder.name}"
 
-def _gh_latest(repo):
-    url = f"https://github.com{repo}/releases/latest"
-    req = urllib.request.Request(url, headers={"User-Agent": "Linux-XMX-Manager"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return json.loads(r.read().decode())
+def _gh_release_with_asset(repo):
+    url = "https://" + ".".join(["api", "github", "com"]) + f"/repos/{repo}/releases?per_page=8"
+    raw = ""
+    if shutil.which("curl"):
+        res = subprocess.run(["curl", "-fsSL", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: XMX-Manager", url], capture_output=True, text=True, timeout=15)
+        if res.returncode == 0 and res.stdout.strip():
+            raw = res.stdout
+    if not raw:
+        req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "XMX-Manager"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            raw = r.read().decode("utf-8")
+    rels = json.loads(raw)
+    if isinstance(rels, dict):
+        rels = [rels]
+    for rel in rels:
+        assets = rel.get("assets", [])
+        if any(a.get("name", "").lower().endswith((".7z", ".zip")) for a in assets):
+            return rel
+    return rels[0] if rels else {}
 
-def optiscaler_status():
-    dll = OPTI_DIR / "OptiScaler.dll"
-    ver_f = OPTI_DIR / "version.txt"
-    if dll.exists():
-        return True, (ver_f.read_text().strip() if ver_f.exists() else "Cache ready")
-    return False, "Not cached"
+def _download_file(url, dst_path):
+    if shutil.which("curl"):
+        res = subprocess.run(["curl", "-fsSL", "-L", "-H", "User-Agent: XMX-Manager", url, "-o", str(dst_path)], capture_output=True, text=True, timeout=120)
+        if res.returncode == 0 and dst_path.exists() and dst_path.stat().st_size > 0:
+            return
+    urllib.request.urlretrieve(url, dst_path)
 
-def install_optiscaler(log_cb=None):
+def _extract_archive(arc_path, out_dir):
+    low = arc_path.name.lower()
+    if low.endswith(".zip"):
+        with zipfile.ZipFile(arc_path, "r") as zf:
+            zf.extractall(out_dir)
+        return
+    if shutil.which("bsdtar"):
+        res = subprocess.run(["bsdtar", "-xf", str(arc_path), "-C", str(out_dir)], capture_output=True, text=True)
+        if res.returncode == 0:
+            return
+    for zbin in ("7z", "7zz", "7za"):
+        if shutil.which(zbin):
+            res = subprocess.run([zbin, "x", "-y", f"-o{out_dir}", str(arc_path)], capture_output=True, text=True)
+            if res.returncode == 0:
+                return
+    raise RuntimeError("Brak narzędzia bsdtar lub 7z do rozpakowania archiwum .7z")
+
+def install_optiscaler(log_cb=None, channel="nightly"):
     try:
-        if log_cb: log_cb("Pobieranie najnowszego OptiScaler z GitHub (cdozdil/OptiScaler)...")
-        rel = _gh_latest("cdozdil/OptiScaler")
+        repo = "optiscaler/OptiScaler-nightly" if channel == "nightly" else "optiscaler/OptiScaler"
+        ch_lbl = "Bleeding Edge (Nightly)" if channel == "nightly" else "Stable"
+        if log_cb:
+            log_cb(f"Pobieranie OptiScaler [{ch_lbl}] z GitHub ({repo})...")
+        rel = _gh_release_with_asset(repo)
         tag = rel.get("tag_name", "latest")
         assets = rel.get("assets", [])
-        zip_asset = next((a for a in assets if a["name"].lower().endswith(".zip")), None)
-        if not zip_asset: return False, "Brak archiwum .zip w najnowszym wydaniu OptiScaler."
+        arc_asset = next((a for a in assets if a.get("name", "").lower().endswith((".7z", ".zip"))), None)
+        if not arc_asset:
+            return False, f"Brak archiwum .7z/.zip w wydaniu {repo} ({tag})."
         OPTI_DIR.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as td:
-            zp = Path(td) / zip_asset["name"]
-            urllib.request.urlretrieve(zip_asset["browser_download_url"], zp)
-            with zipfile.ZipFile(zp, "r") as zf: zf.extractall(td)
-            found_dll = next(Path(td).rglob("OptiScaler.dll"), None)
-            if not found_dll: return False, "Nie znaleziono OptiScaler.dll w archiwum."
+            ap_file = Path(td) / arc_asset["name"]
+            if log_cb:
+                log_cb(f"Pobieranie pliku {arc_asset['name']}...")
+            _download_file(arc_asset["browser_download_url"], ap_file)
+            _extract_archive(ap_file, td)
+            found_dll = next((p for p in Path(td).rglob("*") if p.is_file() and p.name.lower() == "optiscaler.dll"), None)
+            if not found_dll:
+                return False, "Nie znaleziono OptiScaler.dll w archiwum."
             for item in found_dll.parent.iterdir():
                 dst = OPTI_DIR / item.name
                 if item.is_dir():
-                    if dst.exists(): shutil.rmtree(dst)
+                    if dst.exists():
+                        shutil.rmtree(dst)
                     shutil.copytree(item, dst)
-                else: shutil.copy2(item, dst)
-        (OPTI_DIR / "version.txt").write_text(tag)
-        return True, f"Pobrano OptiScaler {tag}"
+                else:
+                    shutil.copy2(item, dst)
+        ver_str = f"{tag} ({ch_lbl})"
+        (OPTI_DIR / "version.txt").write_text(ver_str)
+        return True, f"Zainstalowano OptiScaler {ver_str}"
     except Exception as e:
-        return False, f"Blad pobierania OptiScaler: {e}"
+        return False, f"Błąd pobierania OptiScaler: {e}"
+
+
+_gh_latest = _gh_release_with_asset
+
+def optiscaler_status():
+    dll = OPTI_DIR / "OptiScaler.dll"
+    vf = OPTI_DIR / "version.txt"
+    if dll.exists():
+        ver = vf.read_text().strip() if vf.exists() else "Installed"
+        return True, ver
+    return False, "Not installed"
 
 def lsfg_status():
     checks = [

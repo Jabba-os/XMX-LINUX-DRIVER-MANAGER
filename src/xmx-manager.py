@@ -706,7 +706,7 @@ class HubWindow(QMainWindow):
                 status_txt = f"OptiScaler w tej grze: Brak  |  Paczka lokalna: {ver_o}" if self.lang == "pl" else f"OptiScaler in this game: Not installed  |  Cache: {ver_o}"
                 col_s = "#FBBF24"
             else:
-                status_txt = f"OptiScaler (cdozdil) — Magazyn lokalny: {ver_o}" if self.lang == "pl" else f"OptiScaler (cdozdil) — Local cache: {ver_o}"
+                status_txt = f"OptiScaler — Magazyn lokalny: {ver_o}" if self.lang == "pl" else f"OptiScaler — Local cache: {ver_o}"
                 col_s = "#34D399" if ok_o else "#FBBF24"
             olbl = QLabel(status_txt)
             olbl.setStyleSheet(f"font-weight: 700; font-size: 12px; color: {col_s};")
